@@ -60,7 +60,7 @@
 /* macOS treats every reported scroll unit as a whole line, unlike Windows and
  * Linux which use hi-res scrolling, so drag-scroll needs a much coarser
  * divisor there to stop it flying. */
-#    define PLOOPY_DRAGSCROLL_DIVISOR_MACOS 64.0
+#    define PLOOPY_DRAGSCROLL_DIVISOR_MACOS 32.0
 #endif
 #ifndef ENCODER_BUTTON_ROW
 #    define ENCODER_BUTTON_ROW 0

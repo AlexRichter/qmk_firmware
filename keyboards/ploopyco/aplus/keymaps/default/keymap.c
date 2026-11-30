@@ -633,49 +633,57 @@ report_mouse_t pointing_device_task_user(report_mouse_t mouse_report) {
                https://github.com/qmk/qmk_firmware/issues/17585#issuecomment-2325248167
                128 gives the scroll wheels "ticks". */
 
+            /* macOS turns each tick into a whole line, so use a smaller tick
+               size there to double the scroll speed; other OSes keep the
+               stock tick size. */
+            int16_t lowres_tick_size = TMAG5273_LOWRES_TICK_SIZE;
+            if (detected_host_os() == OS_MACOS) {
+                lowres_tick_size = TMAG5273_LOWRES_TICK_SIZE_MACOS;
+            }
+
             leftwheel_lowres_scroll_tick += leftwheel_delta;
             rightwheel_lowres_scroll_tick += rightwheel_delta;
 
             if( user_config.left_handed ) {
-                if( leftwheel_lowres_scroll_tick > TMAG5273_LOWRES_TICK_SIZE ) {
+                if( leftwheel_lowres_scroll_tick > lowres_tick_size ) {
                     if( !user_config.horizontal_scroll_arrows ) {
                         mouse_report.h = 1;
                     }
                     leftwheel_lowres_scroll_tick = 0;
                 }
-                else if( leftwheel_lowres_scroll_tick < -TMAG5273_LOWRES_TICK_SIZE ) {
+                else if( leftwheel_lowres_scroll_tick < -lowres_tick_size ) {
                     if( !user_config.horizontal_scroll_arrows ) {
                         mouse_report.h = -1;
                     }
                     leftwheel_lowres_scroll_tick = 0;
                 }
 
-                if( rightwheel_lowres_scroll_tick > TMAG5273_LOWRES_TICK_SIZE ) {
+                if( rightwheel_lowres_scroll_tick > lowres_tick_size ) {
                     mouse_report.v = -1;
                     rightwheel_lowres_scroll_tick = 0;
                 }
-                else if( rightwheel_lowres_scroll_tick < -TMAG5273_LOWRES_TICK_SIZE ) {
+                else if( rightwheel_lowres_scroll_tick < -lowres_tick_size ) {
                     mouse_report.v = 1;
                     rightwheel_lowres_scroll_tick = 0;
                 }
             }
             else {
-                if( leftwheel_lowres_scroll_tick > TMAG5273_LOWRES_TICK_SIZE ) {
+                if( leftwheel_lowres_scroll_tick > lowres_tick_size ) {
                     mouse_report.v = -1;
                     leftwheel_lowres_scroll_tick = 0;
                 }
-                else if( leftwheel_lowres_scroll_tick < -TMAG5273_LOWRES_TICK_SIZE ) {
+                else if( leftwheel_lowres_scroll_tick < -lowres_tick_size ) {
                     mouse_report.v = 1;
                     leftwheel_lowres_scroll_tick = 0;
                 }
 
-                if( rightwheel_lowres_scroll_tick > TMAG5273_LOWRES_TICK_SIZE ) {
+                if( rightwheel_lowres_scroll_tick > lowres_tick_size ) {
                     if( !user_config.horizontal_scroll_arrows ) {
                         mouse_report.h = 1;
                     }
                     rightwheel_lowres_scroll_tick = 0;
                 }
-                else if( rightwheel_lowres_scroll_tick < -TMAG5273_LOWRES_TICK_SIZE ) {
+                else if( rightwheel_lowres_scroll_tick < -lowres_tick_size ) {
                     if( !user_config.horizontal_scroll_arrows ) {
                         mouse_report.h = -1;
                     }

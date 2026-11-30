@@ -48,6 +48,11 @@
    of the wheel. 480 = 12 ticks per revolution. */
 #define TMAG5273_LOWRES_TICK_SIZE 480
 
+/* macOS reports every scroll unit as a whole line rather than a fraction of one
+   like Windows and Linux, so the wheel must emit twice as many ticks there to
+   scroll at the same physical speed. 240 = 24 ticks per revolution. */
+#define TMAG5273_LOWRES_TICK_SIZE_MACOS 240
+
 /* This value is the same as TMAG5273_LOWRES_TICK_SIZE but applies to
    when the wheel is used to send left/right arrow keypresses for 
    horizontal scrolling. */
