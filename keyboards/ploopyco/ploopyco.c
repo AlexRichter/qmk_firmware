@@ -21,6 +21,10 @@
 #include "wait.h"
 #include "opt_encoder.h"
 
+#ifdef OS_DETECTION_ENABLE
+#    include "os_detection.h"
+#endif
+
 // for legacy support
 #if defined(OPT_DEBOUNCE) && !defined(PLOOPY_SCROLL_DEBOUNCE)
 #    define PLOOPY_SCROLL_DEBOUNCE OPT_DEBOUNCE
@@ -51,6 +55,12 @@
 #endif
 #ifndef PLOOPY_DRAGSCROLL_DIVISOR_V
 #    define PLOOPY_DRAGSCROLL_DIVISOR_V 8.0
+#endif
+#ifndef PLOOPY_DRAGSCROLL_DIVISOR_MACOS
+/* macOS treats every reported scroll unit as a whole line, unlike Windows and
+ * Linux which use hi-res scrolling, so drag-scroll needs a much coarser
+ * divisor there to stop it flying. */
+#    define PLOOPY_DRAGSCROLL_DIVISOR_MACOS 64.0
 #endif
 #ifndef ENCODER_BUTTON_ROW
 #    define ENCODER_BUTTON_ROW 0
@@ -141,8 +151,17 @@ void cycle_dpi(void) {
 
 report_mouse_t pointing_device_task_kb(report_mouse_t mouse_report) {
     if (is_drag_scroll) {
-        scroll_accumulated_h += (float)mouse_report.x / PLOOPY_DRAGSCROLL_DIVISOR_H;
-        scroll_accumulated_v += (float)mouse_report.y / PLOOPY_DRAGSCROLL_DIVISOR_V;
+        float divisor_h = PLOOPY_DRAGSCROLL_DIVISOR_H;
+        float divisor_v = PLOOPY_DRAGSCROLL_DIVISOR_V;
+#ifdef OS_DETECTION_ENABLE
+        if (detected_host_os() == OS_MACOS) {
+            divisor_h = PLOOPY_DRAGSCROLL_DIVISOR_MACOS;
+            divisor_v = PLOOPY_DRAGSCROLL_DIVISOR_MACOS;
+        }
+#endif
+
+        scroll_accumulated_h += (float)mouse_report.x / divisor_h;
+        scroll_accumulated_v += (float)mouse_report.y / divisor_v;
 
         // Assign integer parts of accumulated scroll values to the mouse report
         mouse_report.h = (int8_t)scroll_accumulated_h;
