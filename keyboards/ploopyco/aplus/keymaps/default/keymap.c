@@ -81,7 +81,8 @@ enum my_keycodes {
   PKC_GESTURE,
   PKC_DRAG_SCROLL,
   PKC_ADJUST_LED_BRIGHTNESS,
-  PKC_BLINKY_DPI_CONFIG
+  PKC_BLINKY_DPI_CONFIG,
+  PKC_TGL_CONTROL
 };
 
 /* Layer names. */
@@ -174,15 +175,15 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
     // Base layer with all of the mouse-related stuff for everyday use.
     [LAYER_NAV_RIGHT_HANDED] = LAYOUT(  MS_BTN4, MS_BTN5, PKC_DRAG_SCROLL, MS_BTN2, 
                                         MS_BTN1, MS_BTN3, 
-                                        PKC_GESTURE, TG(LAYER_CONTROL) ),
+                                        PKC_GESTURE, PKC_TGL_CONTROL ),
     // Mirror-image of right-handed layout for lefties.
     [LAYER_NAV_LEFT_HANDED] = LAYOUT(   MS_BTN2, PKC_DRAG_SCROLL, MS_BTN4, MS_BTN5, 
                                         MS_BTN3, MS_BTN1, 
-                                        TG(LAYER_CONTROL), PKC_GESTURE ),
+                                        PKC_TGL_CONTROL, PKC_GESTURE ),
     // Layer for all of the customization options.
     [LAYER_CONTROL] = LAYOUT(           PKC_BLINKY_DPI_CONFIG, PKC_ADJUST_LED_BRIGHTNESS, PKC_TGL_VERT_SCRL, PKC_TGL_HORIZ_SCRL,
                                         PKC_TGL_MIRROR, PKC_TGL_DRAG_SCRL, 
-                                        TG(LAYER_CONTROL), TG(LAYER_CONTROL) )
+                                        PKC_TGL_CONTROL, PKC_TGL_CONTROL )
 };
 
 /* Called whenever layers are modified. */
@@ -418,7 +419,12 @@ bool process_record_user(uint16_t keycode, keyrecord_t* record) {
                 dprintf("DPI changed. Current DPI = %d\n", dpi_array[keyboard_config.dpi_config]);
                 rgblight_blink_layer_repeat(OPTION_CHANGED_LAYER_COLOUR, OPTION_CHANGE_BLINK_TIMEOUT, keyboard_config.dpi_config + 1);
             }
-            return true;         
+            return true;
+        case PKC_TGL_CONTROL:
+            if (record->event.pressed) {
+                layer_invert(LAYER_CONTROL);
+            }
+            return true;
         default:
             return true;
     }

@@ -6,7 +6,22 @@
     "qmk_rgblight_keycodes"
   ],
   "menus": [
-    "qmk_rgblight"
+    {
+      "label": "Lighting",
+      "content": [
+        {
+          "label": "Underglow",
+          "content": [
+            {
+              "label": "Brightness",
+              "type": "range",
+              "options": [0, 255],
+              "content": ["id_qmk_rgblight_brightness", 2, 1]
+            }
+          ]
+        }
+      ]
+    }
   ],
   "matrix": {
     "rows": 1,
@@ -62,6 +77,11 @@
       "name": "DPI Config",
       "title": "Cycle through the DPI presets and blink the new setting",
       "shortName": "DPI"
+    },
+    {
+      "name": "Toggle Control",
+      "title": "Toggle the Control layer on and off",
+      "shortName": "Control"
     }
   ],
   "layouts": {
