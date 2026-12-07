@@ -72,6 +72,28 @@ typedef union {
 
 user_config_t user_config;
 
+/* One keycode per gesture direction, stored after user_config in the user
+   EEPROM datablock and configured from VIA. */
+uint16_t gesture_keycodes[NUM_GESTURE_DIRECTIONS];
+
+#define GESTURE_KEYCODE_OFFSET sizeof(user_config_t)
+
+_Static_assert(sizeof(user_config_t) == 4, "user_config_t must remain 4 bytes");
+_Static_assert(sizeof(user_config_t) + sizeof(gesture_keycodes) == EECONFIG_USER_DATA_SIZE, "user datablock size does not match config.h");
+
+static void load_user_datablock(void) {
+    eeconfig_read_user_datablock(&user_config, 0, sizeof(user_config));
+    eeconfig_read_user_datablock(gesture_keycodes, GESTURE_KEYCODE_OFFSET, sizeof(gesture_keycodes));
+}
+
+static void save_user_config(void) {
+    eeconfig_update_user_datablock(&user_config, 0, sizeof(user_config));
+}
+
+static void save_gesture_keycodes(void) {
+    eeconfig_update_user_datablock(gesture_keycodes, GESTURE_KEYCODE_OFFSET, sizeof(gesture_keycodes));
+}
+
 /* Add custom keycodes for control layer. */
 enum my_keycodes {
   PKC_TGL_MIRROR = QK_KB_2,
@@ -82,7 +104,27 @@ enum my_keycodes {
   PKC_DRAG_SCROLL,
   PKC_ADJUST_LED_BRIGHTNESS,
   PKC_BLINKY_DPI_CONFIG,
-  PKC_TGL_CONTROL
+  PKC_TGL_CONTROL,
+  PKC_GESTURE_NEXT_DESKTOP,
+  PKC_GESTURE_PASTE,
+  PKC_GESTURE_COPY,
+  PKC_GESTURE_CUT,
+  PKC_GESTURE_PREV_DESKTOP,
+  PKC_GESTURE_UNDO,
+  PKC_GESTURE_PLAY_PAUSE,
+  PKC_GESTURE_REDO
+};
+
+/* Built-in gesture actions, ordered to match the gesture direction indices. */
+static const uint16_t default_gesture_keycodes[NUM_GESTURE_DIRECTIONS] = {
+    PKC_GESTURE_NEXT_DESKTOP,
+    PKC_GESTURE_PASTE,
+    PKC_GESTURE_COPY,
+    PKC_GESTURE_CUT,
+    PKC_GESTURE_PREV_DESKTOP,
+    PKC_GESTURE_UNDO,
+    PKC_GESTURE_PLAY_PAUSE,
+    PKC_GESTURE_REDO
 };
 
 /* Layer names. */
@@ -92,13 +134,11 @@ enum {
     LAYER_CONTROL
 };
 
-/* Override default function in submodule code so that we can blink whenever
-   a successful gesture is registered. */
-void pointing_device_gestures_trigger(uint8_t direction) {
-    
-    /* Directions are numbered off 0-7, starting with east. */
-    switch( direction ) {
-        case 0: /* East, Next Virtual Desktop. */
+/* Execute a configured gesture action. The built-in actions adapt to the
+   host OS; any other keycode is tapped as-is. */
+static void run_gesture_action(uint16_t keycode) {
+    switch (keycode) {
+        case PKC_GESTURE_NEXT_DESKTOP: /* East, Next Virtual Desktop. */
             /* On Windows, send CTRL + LGUI + RIGHT. */
             if ( detected_host_os() == OS_WINDOWS ) {
                 tap_code16( LCG( KC_RIGHT ) );
@@ -112,16 +152,16 @@ void pointing_device_gestures_trigger(uint8_t direction) {
                 tap_code16( LCTL( KC_RIGHT ) );
             }
             break;
-        case 1: /* South-East, Paste. */
+        case PKC_GESTURE_PASTE: /* South-East, Paste. */
             tap_code16( C(KC_V) );
             break;
-        case 2: /* South, Copy. */
+        case PKC_GESTURE_COPY: /* South, Copy. */
             tap_code16( C(KC_C) );
             break;
-        case 3: /* South-West, Cut. */
+        case PKC_GESTURE_CUT: /* South-West, Cut. */
             tap_code16( C(KC_X) );
             break;
-        case 4: /* West, Previous Virtual Desktop. */
+        case PKC_GESTURE_PREV_DESKTOP: /* West, Previous Virtual Desktop. */
             /* On Windows, send CTRL + LGUI + LEFT. */
             if ( detected_host_os() == OS_WINDOWS ) {
                 tap_code16( LCG( KC_LEFT ) );
@@ -135,13 +175,13 @@ void pointing_device_gestures_trigger(uint8_t direction) {
                 tap_code16( LCTL( KC_LEFT ) );
             }
             break;
-        case 5: /* North-West, Undo. */
+        case PKC_GESTURE_UNDO: /* North-West, Undo. */
             tap_code16( C(KC_Z) );
             break;
-        case 6: /* North, Play/Pause Audio. */
+        case PKC_GESTURE_PLAY_PAUSE: /* North, Play/Pause Audio. */
             tap_code16( KC_MEDIA_PLAY_PAUSE );
             break;
-        case 7: /* North-East, Redo. */
+        case PKC_GESTURE_REDO: /* North-East, Redo. */
             /* On Windows/Linux, send CTRL + Y. */
             if ( detected_host_os() == OS_WINDOWS || detected_host_os() == OS_LINUX ) {
                 tap_code16( C(KC_Y) );
@@ -156,7 +196,19 @@ void pointing_device_gestures_trigger(uint8_t direction) {
             }
             break;
         default:
+            tap_code16(keycode);
             break;
+    }
+}
+
+/* Use the action configured in VIA for this gesture direction, and blink when
+   a gesture is processed. */
+void pointing_device_gestures_trigger(uint8_t direction) {
+    if (direction < NUM_GESTURE_DIRECTIONS) {
+        uint16_t keycode = gesture_keycodes[direction];
+        if (keycode != KC_NO && keycode != KC_TRNS) {
+            run_gesture_action(keycode);
+        }
     }
 
     /* Flash light to indicate successful gesture processing. */
@@ -233,7 +285,12 @@ void eeconfig_init_user(void) {
     user_config.drag_scroll_mode = false;           // Hold to activate.
     user_config.led_brightness = 4;                 // Brightest mode by default.
 
-    eeconfig_update_user(user_config.raw);
+    for (uint8_t i = 0; i < NUM_GESTURE_DIRECTIONS; i++) {
+        gesture_keycodes[i] = default_gesture_keycodes[i];
+    }
+
+    save_user_config();
+    save_gesture_keycodes();
 }
 
 void keyboard_pre_init_user(void) {
@@ -282,7 +339,10 @@ void keyboard_post_init_user(void) {
     /* =================== Persistent Configuration Setup ================== */
 
     /* Load up configuration details from the EEPROM. */
-    user_config.raw = eeconfig_read_user();
+    if (!eeconfig_is_user_datablock_valid()) {
+        eeconfig_init_user();
+    }
+    load_user_datablock();
 
     /* Set the startup layer based on handed-ness. */
     if( user_config.left_handed ) {
@@ -309,7 +369,7 @@ bool process_record_user(uint16_t keycode, keyrecord_t* record) {
             if (record->event.pressed) {
                 /* Toggle handed-ness, record new state to EEPROM. */
                 user_config.left_handed ^= 1;
-                eeconfig_update_user(user_config.raw);
+                save_user_config();
 
                 /* Activate the correct navigation layer and blink the LEDs. */
                 if( user_config.left_handed ) {
@@ -327,7 +387,7 @@ bool process_record_user(uint16_t keycode, keyrecord_t* record) {
         case PKC_TGL_VERT_SCRL:
             if (record->event.pressed) {
                 user_config.vertical_scroll_arrows ^= 1;
-                eeconfig_update_user(user_config.raw);
+                save_user_config();
 
                 if( user_config.vertical_scroll_arrows ) {
                     rgblight_blink_layer(OPTION_CHANGED_LAYER_COLOUR, OPTION_CHANGE_BLINK_TIMEOUT*2);
@@ -342,7 +402,7 @@ bool process_record_user(uint16_t keycode, keyrecord_t* record) {
         case PKC_TGL_HORIZ_SCRL:
             if (record->event.pressed) {
                 user_config.horizontal_scroll_arrows ^= 1;
-                eeconfig_update_user(user_config.raw);
+                save_user_config();
 
                 if( user_config.horizontal_scroll_arrows ) {
                     rgblight_blink_layer(OPTION_CHANGED_LAYER_COLOUR, OPTION_CHANGE_BLINK_TIMEOUT*2);
@@ -357,7 +417,7 @@ bool process_record_user(uint16_t keycode, keyrecord_t* record) {
         case PKC_TGL_DRAG_SCRL:
             if (record->event.pressed) {
                 user_config.drag_scroll_mode ^= 1;
-                eeconfig_update_user(user_config.raw);
+                save_user_config();
 
                 if( user_config.drag_scroll_mode ) {
                     rgblight_blink_layer(OPTION_CHANGED_LAYER_COLOUR, OPTION_CHANGE_BLINK_TIMEOUT*2);
@@ -401,12 +461,12 @@ bool process_record_user(uint16_t keycode, keyrecord_t* record) {
                     rgblight_decrease_val_noeeprom();
                     rgblight_decrease_val_noeeprom();
                     user_config.led_brightness = 1;
-                    eeconfig_update_user(user_config.raw);
+                    save_user_config();
                 }
                 else {
                     rgblight_increase_val_noeeprom();
                     user_config.led_brightness += 1;
-                    eeconfig_update_user(user_config.raw);
+                    save_user_config();
                 }
 
                 dprintf("Adjusted LED brightness. Current brightness = %d/255\n", rgblight_get_val());
@@ -425,10 +485,67 @@ bool process_record_user(uint16_t keycode, keyrecord_t* record) {
                 layer_invert(LAYER_CONTROL);
             }
             return true;
+        case PKC_GESTURE_NEXT_DESKTOP ... PKC_GESTURE_REDO:
+            if (record->event.pressed) {
+                run_gesture_action(keycode);
+            }
+            return false;
         default:
             return true;
     }
 }
+
+#ifdef VIA_ENABLE
+/* One 16-bit keycode per gesture direction, addressed by array index. */
+enum via_gesture_value {
+    id_gesture_keycode = 1,
+};
+
+void via_custom_value_command_kb(uint8_t *data, uint8_t length) {
+    uint8_t *command_id        = &(data[0]);
+    uint8_t *channel_id        = &(data[1]);
+    uint8_t *value_id_and_data = &(data[2]);
+
+    (void)length;
+
+    if (*channel_id != id_custom_channel) {
+        *command_id = id_unhandled;
+        return;
+    }
+
+    switch (*command_id) {
+        case id_custom_set_value: {
+            uint8_t *value_id   = &(value_id_and_data[0]);
+            uint8_t *value_data = &(value_id_and_data[1]);
+            if (*value_id == id_gesture_keycode) {
+                uint8_t index = value_data[0];
+                if (index < NUM_GESTURE_DIRECTIONS) {
+                    gesture_keycodes[index] = (value_data[1] << 8) | value_data[2];
+                }
+            }
+            break;
+        }
+        case id_custom_get_value: {
+            uint8_t *value_id   = &(value_id_and_data[0]);
+            uint8_t *value_data = &(value_id_and_data[1]);
+            if (*value_id == id_gesture_keycode) {
+                uint8_t index    = value_data[0];
+                uint16_t keycode = index < NUM_GESTURE_DIRECTIONS ? gesture_keycodes[index] : KC_NO;
+                value_data[1]    = keycode >> 8;
+                value_data[2]    = keycode & 0xFF;
+            }
+            break;
+        }
+        case id_custom_save: {
+            save_gesture_keycodes();
+            break;
+        }
+        default:
+            *command_id = id_unhandled;
+            break;
+    }
+}
+#endif
 
 /* State variables for the scroll wheels. */
 int16_t leftwheel_lowres_scroll_tick = 0;
