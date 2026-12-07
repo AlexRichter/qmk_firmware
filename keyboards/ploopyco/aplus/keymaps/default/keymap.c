@@ -33,11 +33,11 @@ uint32_t last_scroll_time = 0;
 
 /* Layer lighting. The user-selectable layer colours live in RAM so they can be
    changed from VIA; the blinky-only colour stays in flash. */
-rgblight_segment_t righty_nav_layer_colour[]               = RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_NAVBLUE} );
-rgblight_segment_t lefty_nav_layer_colour[]                = RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_NAVGREEN} );
-rgblight_segment_t control_layer_colour[]                  = RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_RED} );
-rgblight_segment_t gesture_layer_colour[]                  = RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_GESTUREYELLOW} );
-const rgblight_segment_t PROGMEM option_changed_layer_colour[]  =    RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_OPTIONCHANGED} );
+rgblight_segment_t righty_nav_layer_colour[] = RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_NAVBLUE} );
+rgblight_segment_t lefty_nav_layer_colour[]  = RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_NAVGREEN} );
+rgblight_segment_t control_layer_colour[]    = RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_RED} );
+rgblight_segment_t gesture_layer_colour[]    = RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_GESTUREYELLOW} );
+const rgblight_segment_t PROGMEM option_changed_layer_colour[] = RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_OPTIONCHANGED} );
 
 /* Lighting layer definitions. Later layers take precedence, so these
    are defined in the order that they will be displayed in. */
@@ -75,7 +75,7 @@ user_config_t user_config;
 
 /* One action per gesture direction, stored after user_config in the user
    EEPROM datablock and configured from VIA. */
-uint8_t gesture_actions[NUM_GESTURE_DIRECTIONS];
+static uint8_t gesture_actions[NUM_GESTURE_DIRECTIONS];
 
 /* One hue/saturation pair per user-selectable layer colour, stored after the
    gesture actions. Brightness is shared with the base lighting through
@@ -86,7 +86,7 @@ typedef struct {
 } layer_colour_t;
 
 #define LAYER_COLOUR_COUNT 4
-layer_colour_t layer_colours[LAYER_COLOUR_COUNT];
+static layer_colour_t layer_colours[LAYER_COLOUR_COUNT];
 
 /* Defaults match the historical constants: blue nav, green nav, red control,
    yellow gesture. */
@@ -163,7 +163,8 @@ enum gesture_action {
     GESTURE_ACTION_VOLUME_UP,
     GESTURE_ACTION_VOLUME_DOWN,
     GESTURE_ACTION_MUTE,
-    GESTURE_ACTION_MISSION_CONTROL
+    GESTURE_ACTION_MISSION_CONTROL,
+    GESTURE_ACTION_COUNT /* sentinel, not a valid action */
 };
 
 /* Default gesture actions, ordered to match the gesture direction indices. */
@@ -571,7 +572,8 @@ bool process_record_user(uint16_t keycode, keyrecord_t* record) {
 }
 
 #ifdef VIA_ENABLE
-/* One action per gesture direction, addressed by array index. */
+/* VIA custom value ids, addressed by array index. These must stay in sync with
+   the `content` arrays in keyboards/ploopyco/aplus/rev2_001/via.json. */
 enum via_gesture_value {
     id_gesture_action = 1,
     id_layer_colour   = 2,
@@ -595,7 +597,7 @@ void via_custom_value_command_kb(uint8_t *data, uint8_t length) {
             uint8_t *value_data = &(value_id_and_data[1]);
             if (*value_id == id_gesture_action) {
                 uint8_t index = value_data[0];
-                if (index < NUM_GESTURE_DIRECTIONS) {
+                if (index < NUM_GESTURE_DIRECTIONS && value_data[1] < GESTURE_ACTION_COUNT) {
                     gesture_actions[index] = value_data[1];
                 }
             } else if (*value_id == id_layer_colour) {
