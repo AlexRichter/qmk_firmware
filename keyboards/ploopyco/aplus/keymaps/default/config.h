@@ -20,6 +20,6 @@
 
 #define DYNAMIC_KEYMAP_LAYER_COUNT 3
 
-/* One user_config_t (4 bytes) followed by one 16-bit keycode per gesture
+/* One user_config_t (4 bytes) followed by one 8-bit gesture action per
    direction. */
-#define EECONFIG_USER_DATA_SIZE 20
+#define EECONFIG_USER_DATA_SIZE 12

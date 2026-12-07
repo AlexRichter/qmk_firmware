@@ -72,26 +72,26 @@ typedef union {
 
 user_config_t user_config;
 
-/* One keycode per gesture direction, stored after user_config in the user
+/* One action per gesture direction, stored after user_config in the user
    EEPROM datablock and configured from VIA. */
-uint16_t gesture_keycodes[NUM_GESTURE_DIRECTIONS];
+uint8_t gesture_actions[NUM_GESTURE_DIRECTIONS];
 
-#define GESTURE_KEYCODE_OFFSET sizeof(user_config_t)
+#define GESTURE_ACTION_OFFSET sizeof(user_config_t)
 
 _Static_assert(sizeof(user_config_t) == 4, "user_config_t must remain 4 bytes");
-_Static_assert(sizeof(user_config_t) + sizeof(gesture_keycodes) == EECONFIG_USER_DATA_SIZE, "user datablock size does not match config.h");
+_Static_assert(sizeof(user_config_t) + sizeof(gesture_actions) == EECONFIG_USER_DATA_SIZE, "user datablock size does not match config.h");
 
 static void load_user_datablock(void) {
     eeconfig_read_user_datablock(&user_config, 0, sizeof(user_config));
-    eeconfig_read_user_datablock(gesture_keycodes, GESTURE_KEYCODE_OFFSET, sizeof(gesture_keycodes));
+    eeconfig_read_user_datablock(gesture_actions, GESTURE_ACTION_OFFSET, sizeof(gesture_actions));
 }
 
 static void save_user_config(void) {
     eeconfig_update_user_datablock(&user_config, 0, sizeof(user_config));
 }
 
-static void save_gesture_keycodes(void) {
-    eeconfig_update_user_datablock(gesture_keycodes, GESTURE_KEYCODE_OFFSET, sizeof(gesture_keycodes));
+static void save_gesture_actions(void) {
+    eeconfig_update_user_datablock(gesture_actions, GESTURE_ACTION_OFFSET, sizeof(gesture_actions));
 }
 
 /* Add custom keycodes for control layer. */
@@ -104,27 +104,32 @@ enum my_keycodes {
   PKC_DRAG_SCROLL,
   PKC_ADJUST_LED_BRIGHTNESS,
   PKC_BLINKY_DPI_CONFIG,
-  PKC_TGL_CONTROL,
-  PKC_GESTURE_NEXT_DESKTOP,
-  PKC_GESTURE_PASTE,
-  PKC_GESTURE_COPY,
-  PKC_GESTURE_CUT,
-  PKC_GESTURE_PREV_DESKTOP,
-  PKC_GESTURE_UNDO,
-  PKC_GESTURE_PLAY_PAUSE,
-  PKC_GESTURE_REDO
+  PKC_TGL_CONTROL
 };
 
-/* Built-in gesture actions, ordered to match the gesture direction indices. */
-static const uint16_t default_gesture_keycodes[NUM_GESTURE_DIRECTIONS] = {
-    PKC_GESTURE_NEXT_DESKTOP,
-    PKC_GESTURE_PASTE,
-    PKC_GESTURE_COPY,
-    PKC_GESTURE_CUT,
-    PKC_GESTURE_PREV_DESKTOP,
-    PKC_GESTURE_UNDO,
-    PKC_GESTURE_PLAY_PAUSE,
-    PKC_GESTURE_REDO
+/* Gesture action ids, as stored per direction and shown in the VIA menu. */
+enum gesture_action {
+    GESTURE_ACTION_NONE = 0,
+    GESTURE_ACTION_NEXT_DESKTOP,
+    GESTURE_ACTION_PASTE,
+    GESTURE_ACTION_COPY,
+    GESTURE_ACTION_CUT,
+    GESTURE_ACTION_PREV_DESKTOP,
+    GESTURE_ACTION_UNDO,
+    GESTURE_ACTION_PLAY_PAUSE,
+    GESTURE_ACTION_REDO
+};
+
+/* Default gesture actions, ordered to match the gesture direction indices. */
+static const uint8_t default_gesture_actions[NUM_GESTURE_DIRECTIONS] = {
+    GESTURE_ACTION_NEXT_DESKTOP,
+    GESTURE_ACTION_PASTE,
+    GESTURE_ACTION_COPY,
+    GESTURE_ACTION_CUT,
+    GESTURE_ACTION_PREV_DESKTOP,
+    GESTURE_ACTION_UNDO,
+    GESTURE_ACTION_PLAY_PAUSE,
+    GESTURE_ACTION_REDO
 };
 
 /* Layer names. */
@@ -134,11 +139,10 @@ enum {
     LAYER_CONTROL
 };
 
-/* Execute a configured gesture action. The built-in actions adapt to the
-   host OS; any other keycode is tapped as-is. */
-static void run_gesture_action(uint16_t keycode) {
-    switch (keycode) {
-        case PKC_GESTURE_NEXT_DESKTOP: /* East, Next Virtual Desktop. */
+/* Execute a gesture action. The built-in actions adapt to the host OS. */
+static void run_gesture_action(uint8_t action) {
+    switch (action) {
+        case GESTURE_ACTION_NEXT_DESKTOP: /* East, Next Virtual Desktop. */
             /* On Windows, send CTRL + LGUI + RIGHT. */
             if ( detected_host_os() == OS_WINDOWS ) {
                 tap_code16( LCG( KC_RIGHT ) );
@@ -152,16 +156,16 @@ static void run_gesture_action(uint16_t keycode) {
                 tap_code16( LCTL( KC_RIGHT ) );
             }
             break;
-        case PKC_GESTURE_PASTE: /* South-East, Paste. */
+        case GESTURE_ACTION_PASTE: /* South-East, Paste. */
             tap_code16( C(KC_V) );
             break;
-        case PKC_GESTURE_COPY: /* South, Copy. */
+        case GESTURE_ACTION_COPY: /* South, Copy. */
             tap_code16( C(KC_C) );
             break;
-        case PKC_GESTURE_CUT: /* South-West, Cut. */
+        case GESTURE_ACTION_CUT: /* South-West, Cut. */
             tap_code16( C(KC_X) );
             break;
-        case PKC_GESTURE_PREV_DESKTOP: /* West, Previous Virtual Desktop. */
+        case GESTURE_ACTION_PREV_DESKTOP: /* West, Previous Virtual Desktop. */
             /* On Windows, send CTRL + LGUI + LEFT. */
             if ( detected_host_os() == OS_WINDOWS ) {
                 tap_code16( LCG( KC_LEFT ) );
@@ -175,13 +179,13 @@ static void run_gesture_action(uint16_t keycode) {
                 tap_code16( LCTL( KC_LEFT ) );
             }
             break;
-        case PKC_GESTURE_UNDO: /* North-West, Undo. */
+        case GESTURE_ACTION_UNDO: /* North-West, Undo. */
             tap_code16( C(KC_Z) );
             break;
-        case PKC_GESTURE_PLAY_PAUSE: /* North, Play/Pause Audio. */
+        case GESTURE_ACTION_PLAY_PAUSE: /* North, Play/Pause Audio. */
             tap_code16( KC_MEDIA_PLAY_PAUSE );
             break;
-        case PKC_GESTURE_REDO: /* North-East, Redo. */
+        case GESTURE_ACTION_REDO: /* North-East, Redo. */
             /* On Windows/Linux, send CTRL + Y. */
             if ( detected_host_os() == OS_WINDOWS || detected_host_os() == OS_LINUX ) {
                 tap_code16( C(KC_Y) );
@@ -196,7 +200,6 @@ static void run_gesture_action(uint16_t keycode) {
             }
             break;
         default:
-            tap_code16(keycode);
             break;
     }
 }
@@ -205,9 +208,9 @@ static void run_gesture_action(uint16_t keycode) {
    a gesture is processed. */
 void pointing_device_gestures_trigger(uint8_t direction) {
     if (direction < NUM_GESTURE_DIRECTIONS) {
-        uint16_t keycode = gesture_keycodes[direction];
-        if (keycode != KC_NO && keycode != KC_TRNS) {
-            run_gesture_action(keycode);
+        uint8_t action = gesture_actions[direction];
+        if (action != GESTURE_ACTION_NONE) {
+            run_gesture_action(action);
         }
     }
 
@@ -286,11 +289,11 @@ void eeconfig_init_user(void) {
     user_config.led_brightness = 4;                 // Brightest mode by default.
 
     for (uint8_t i = 0; i < NUM_GESTURE_DIRECTIONS; i++) {
-        gesture_keycodes[i] = default_gesture_keycodes[i];
+        gesture_actions[i] = default_gesture_actions[i];
     }
 
     save_user_config();
-    save_gesture_keycodes();
+    save_gesture_actions();
 }
 
 void keyboard_pre_init_user(void) {
@@ -485,20 +488,15 @@ bool process_record_user(uint16_t keycode, keyrecord_t* record) {
                 layer_invert(LAYER_CONTROL);
             }
             return true;
-        case PKC_GESTURE_NEXT_DESKTOP ... PKC_GESTURE_REDO:
-            if (record->event.pressed) {
-                run_gesture_action(keycode);
-            }
-            return false;
         default:
             return true;
     }
 }
 
 #ifdef VIA_ENABLE
-/* One 16-bit keycode per gesture direction, addressed by array index. */
+/* One action per gesture direction, addressed by array index. */
 enum via_gesture_value {
-    id_gesture_keycode = 1,
+    id_gesture_action = 1,
 };
 
 void via_custom_value_command_kb(uint8_t *data, uint8_t length) {
@@ -517,10 +515,10 @@ void via_custom_value_command_kb(uint8_t *data, uint8_t length) {
         case id_custom_set_value: {
             uint8_t *value_id   = &(value_id_and_data[0]);
             uint8_t *value_data = &(value_id_and_data[1]);
-            if (*value_id == id_gesture_keycode) {
+            if (*value_id == id_gesture_action) {
                 uint8_t index = value_data[0];
                 if (index < NUM_GESTURE_DIRECTIONS) {
-                    gesture_keycodes[index] = (value_data[1] << 8) | value_data[2];
+                    gesture_actions[index] = value_data[1];
                 }
             }
             break;
@@ -528,16 +526,14 @@ void via_custom_value_command_kb(uint8_t *data, uint8_t length) {
         case id_custom_get_value: {
             uint8_t *value_id   = &(value_id_and_data[0]);
             uint8_t *value_data = &(value_id_and_data[1]);
-            if (*value_id == id_gesture_keycode) {
-                uint8_t index    = value_data[0];
-                uint16_t keycode = index < NUM_GESTURE_DIRECTIONS ? gesture_keycodes[index] : KC_NO;
-                value_data[1]    = keycode >> 8;
-                value_data[2]    = keycode & 0xFF;
+            if (*value_id == id_gesture_action) {
+                uint8_t index = value_data[0];
+                value_data[1] = index < NUM_GESTURE_DIRECTIONS ? gesture_actions[index] : GESTURE_ACTION_NONE;
             }
             break;
         }
         case id_custom_save: {
-            save_gesture_keycodes();
+            save_gesture_actions();
             break;
         }
         default:
