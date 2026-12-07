@@ -1,0 +1,116 @@
+{
+  "name": "Ploopy A+ Trackball",
+  "vendorId": "0x5043",
+  "productId": "0x81DB",
+  "lighting": "qmk_rgblight",
+  "matrix": {
+    "rows": 1,
+    "cols": 8
+  },
+  "customKeycodes": [
+    {
+      "name": "DPI Config (Stock)",
+      "title": "Keyboard-level DPI preset cycle",
+      "shortName": "DPI-Stk"
+    },
+    {
+      "name": "Drag Scroll (Stock)",
+      "title": "Keyboard-level drag-scroll keycode",
+      "shortName": "DrgStk"
+    },
+    {
+      "name": "Toggle Mirror",
+      "title": "Switch between the right- and left-handed base layouts",
+      "shortName": "Mirror"
+    },
+    {
+      "name": "Vertical Scroll Arrows",
+      "title": "Toggle vertical wheel scrolling between scroll events and arrow keys",
+      "shortName": "V-Arrow"
+    },
+    {
+      "name": "Horizontal Scroll Arrows",
+      "title": "Toggle horizontal wheel scrolling between scroll events and arrow keys",
+      "shortName": "H-Arrow"
+    },
+    {
+      "name": "Drag Scroll Mode",
+      "title": "Toggle drag scrolling between press-and-hold and toggle",
+      "shortName": "DS Mode"
+    },
+    {
+      "name": "Gesture",
+      "title": "Hold while moving the ball to send a gesture",
+      "shortName": "Gesture"
+    },
+    {
+      "name": "Drag Scroll",
+      "title": "Hold (or toggle) to drag-scroll with the ball",
+      "shortName": "DragScl"
+    },
+    {
+      "name": "LED Brightness",
+      "title": "Cycle the RGB LED brightness",
+      "shortName": "LED"
+    },
+    {
+      "name": "DPI Config",
+      "title": "Cycle through the DPI presets and blink the new setting",
+      "shortName": "DPI"
+    }
+  ],
+  "layouts": {
+    "keymap": [
+      [
+        {
+          "h": 2
+        },
+        "0,1",
+        {
+          "x": 0.25,
+          "h": 1.25
+        },
+        "0,2",
+        {
+          "x": 0.25,
+          "h": 1.25
+        },
+        "0,3",
+        {
+          "x": 0.25,
+          "h": 2
+        },
+        "0,4"
+      ],
+      [
+        {
+          "y": 1.25,
+          "w": 1.75,
+          "h": 2
+        },
+        "0,0",
+        {
+          "x": 1.25,
+          "w": 1.75,
+          "h": 2
+        },
+        "0,5"
+      ],
+      [
+        {
+          "x": 0.5,
+          "y": 1.25,
+          "w": 1.75,
+          "h": 1.5
+        },
+        "0,6",
+        {
+          "x": 0.25,
+          "w": 1.75,
+          "h": 1.5
+        },
+        "0,7"
+      ]
+    ]
+  }
+}

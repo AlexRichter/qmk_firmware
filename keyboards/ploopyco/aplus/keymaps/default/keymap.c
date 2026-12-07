@@ -74,7 +74,7 @@ user_config_t user_config;
 
 /* Add custom keycodes for control layer. */
 enum my_keycodes {
-  PKC_TGL_MIRROR = SAFE_RANGE,
+  PKC_TGL_MIRROR = QK_KB_2,
   PKC_TGL_VERT_SCRL,
   PKC_TGL_HORIZ_SCRL,
   PKC_TGL_DRAG_SCRL,
