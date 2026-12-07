@@ -139,6 +139,17 @@ enum {
     LAYER_CONTROL
 };
 
+/* Send the platform-appropriate clipboard-style chord: Cmd on macOS,
+   Ctrl elsewhere. Used for Cut/Copy/Paste/Undo. */
+static void tap_ctrl_or_gui(uint16_t keycode) {
+    if ( detected_host_os() == OS_MACOS ) {
+        tap_code16( G(keycode) );
+    }
+    else {
+        tap_code16( C(keycode) );
+    }
+}
+
 /* Execute a gesture action. The built-in actions adapt to the host OS. */
 static void run_gesture_action(uint8_t action) {
     switch (action) {
@@ -157,13 +168,13 @@ static void run_gesture_action(uint8_t action) {
             }
             break;
         case GESTURE_ACTION_PASTE: /* South-East, Paste. */
-            tap_code16( C(KC_V) );
+            tap_ctrl_or_gui( KC_V );
             break;
         case GESTURE_ACTION_COPY: /* South, Copy. */
-            tap_code16( C(KC_C) );
+            tap_ctrl_or_gui( KC_C );
             break;
         case GESTURE_ACTION_CUT: /* South-West, Cut. */
-            tap_code16( C(KC_X) );
+            tap_ctrl_or_gui( KC_X );
             break;
         case GESTURE_ACTION_PREV_DESKTOP: /* West, Previous Virtual Desktop. */
             /* On Windows, send CTRL + LGUI + LEFT. */
@@ -180,7 +191,7 @@ static void run_gesture_action(uint8_t action) {
             }
             break;
         case GESTURE_ACTION_UNDO: /* North-West, Undo. */
-            tap_code16( C(KC_Z) );
+            tap_ctrl_or_gui( KC_Z );
             break;
         case GESTURE_ACTION_PLAY_PAUSE: /* North, Play/Pause Audio. */
             tap_code16( KC_MEDIA_PLAY_PAUSE );
