@@ -31,12 +31,13 @@ uint16_t leftwheel_current_position = 0;
 uint16_t rightwheel_current_position = 0;
 uint32_t last_scroll_time = 0;
 
-/* Layer lighting, used to blink when making gestures. */
-const rgblight_segment_t PROGMEM righty_nav_layer_colour[] =        RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_NAVBLUE} );
-const rgblight_segment_t PROGMEM lefty_nav_layer_colour[] =         RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_NAVGREEN} );
-const rgblight_segment_t PROGMEM control_layer_colour[] =           RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_RED} );
-const rgblight_segment_t PROGMEM gesture_layer_colour[] =           RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_GESTUREYELLOW} );
-const rgblight_segment_t PROGMEM option_changed_layer_colour[] =    RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_OPTIONCHANGED} );
+/* Layer lighting. The three user-selectable layer colours live in RAM so they
+   can be changed from VIA; the blinky-only colours stay in flash. */
+rgblight_segment_t righty_nav_layer_colour[]               = RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_NAVBLUE} );
+rgblight_segment_t lefty_nav_layer_colour[]                = RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_NAVGREEN} );
+rgblight_segment_t control_layer_colour[]                  = RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_RED} );
+const rgblight_segment_t PROGMEM gesture_layer_colour[]         =    RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_GESTUREYELLOW} );
+const rgblight_segment_t PROGMEM option_changed_layer_colour[]  =    RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_OPTIONCHANGED} );
 
 /* Lighting layer definitions. Later layers take precedence, so these
    are defined in the order that they will be displayed in. */
@@ -76,14 +77,34 @@ user_config_t user_config;
    EEPROM datablock and configured from VIA. */
 uint8_t gesture_actions[NUM_GESTURE_DIRECTIONS];
 
+/* One hue/saturation pair per user-selectable layer colour, stored after the
+   gesture actions. Brightness is shared with the base lighting through
+   RGBLIGHT_LAYERS_RETAIN_VAL, so it is not stored per layer. */
+typedef struct {
+    uint8_t hue;
+    uint8_t sat;
+} layer_colour_t;
+
+#define LAYER_COLOUR_COUNT 3
+layer_colour_t layer_colours[LAYER_COLOUR_COUNT];
+
+/* Defaults match the historical constants: blue nav, green nav, red control. */
+static const layer_colour_t default_layer_colours[LAYER_COLOUR_COUNT] = {
+    {180, 220}, /* HSV_NAVBLUE */
+    {66, 240},  /* HSV_NAVGREEN */
+    {0, 255},   /* HSV_RED */
+};
+
 #define GESTURE_ACTION_OFFSET sizeof(user_config_t)
+#define LAYER_COLOUR_OFFSET (GESTURE_ACTION_OFFSET + sizeof(gesture_actions))
 
 _Static_assert(sizeof(user_config_t) == 4, "user_config_t must remain 4 bytes");
-_Static_assert(sizeof(user_config_t) + sizeof(gesture_actions) == EECONFIG_USER_DATA_SIZE, "user datablock size does not match config.h");
+_Static_assert(sizeof(user_config_t) + sizeof(gesture_actions) + sizeof(layer_colours) == EECONFIG_USER_DATA_SIZE, "user datablock size does not match config.h");
 
 static void load_user_datablock(void) {
     eeconfig_read_user_datablock(&user_config, 0, sizeof(user_config));
     eeconfig_read_user_datablock(gesture_actions, GESTURE_ACTION_OFFSET, sizeof(gesture_actions));
+    eeconfig_read_user_datablock(layer_colours, LAYER_COLOUR_OFFSET, sizeof(layer_colours));
 }
 
 static void save_user_config(void) {
@@ -92,6 +113,23 @@ static void save_user_config(void) {
 
 static void save_gesture_actions(void) {
     eeconfig_update_user_datablock(gesture_actions, GESTURE_ACTION_OFFSET, sizeof(gesture_actions));
+}
+
+static void save_layer_colours(void) {
+    eeconfig_update_user_datablock(layer_colours, LAYER_COLOUR_OFFSET, sizeof(layer_colours));
+}
+
+/* Copy the stored layer colours into the LED segments and request a repaint. */
+static void apply_layer_colours(void) {
+    righty_nav_layer_colour[0].hue = layer_colours[0].hue;
+    righty_nav_layer_colour[0].sat = layer_colours[0].sat;
+    lefty_nav_layer_colour[0].hue  = layer_colours[1].hue;
+    lefty_nav_layer_colour[0].sat  = layer_colours[1].sat;
+    control_layer_colour[0].hue    = layer_colours[2].hue;
+    control_layer_colour[0].sat    = layer_colours[2].sat;
+
+    /* Nudge rgblight to rewrite the layer buffer on its next task. */
+    rgblight_set_layer_state(RIGHTY_NAV_LAYER_COLOUR, rgblight_get_layer_state(RIGHTY_NAV_LAYER_COLOUR));
 }
 
 /* Add custom keycodes for control layer. */
@@ -319,8 +357,13 @@ void eeconfig_init_user(void) {
         gesture_actions[i] = default_gesture_actions[i];
     }
 
+    for (uint8_t i = 0; i < LAYER_COLOUR_COUNT; i++) {
+        layer_colours[i] = default_layer_colours[i];
+    }
+
     save_user_config();
     save_gesture_actions();
+    save_layer_colours();
 }
 
 void keyboard_pre_init_user(void) {
@@ -373,6 +416,9 @@ void keyboard_post_init_user(void) {
         eeconfig_init_user();
     }
     load_user_datablock();
+
+    /* Push the stored layer colours into the LED segments. */
+    apply_layer_colours();
 
     /* Set the startup layer based on handed-ness. */
     if( user_config.left_handed ) {
@@ -524,6 +570,7 @@ bool process_record_user(uint16_t keycode, keyrecord_t* record) {
 /* One action per gesture direction, addressed by array index. */
 enum via_gesture_value {
     id_gesture_action = 1,
+    id_layer_colour   = 2,
 };
 
 void via_custom_value_command_kb(uint8_t *data, uint8_t length) {
@@ -547,6 +594,13 @@ void via_custom_value_command_kb(uint8_t *data, uint8_t length) {
                 if (index < NUM_GESTURE_DIRECTIONS) {
                     gesture_actions[index] = value_data[1];
                 }
+            } else if (*value_id == id_layer_colour) {
+                uint8_t index = value_data[0];
+                if (index < LAYER_COLOUR_COUNT) {
+                    layer_colours[index].hue = value_data[1];
+                    layer_colours[index].sat = value_data[2];
+                    apply_layer_colours();
+                }
             }
             break;
         }
@@ -556,11 +610,18 @@ void via_custom_value_command_kb(uint8_t *data, uint8_t length) {
             if (*value_id == id_gesture_action) {
                 uint8_t index = value_data[0];
                 value_data[1] = index < NUM_GESTURE_DIRECTIONS ? gesture_actions[index] : GESTURE_ACTION_NONE;
+            } else if (*value_id == id_layer_colour) {
+                uint8_t index = value_data[0];
+                if (index < LAYER_COLOUR_COUNT) {
+                    value_data[1] = layer_colours[index].hue;
+                    value_data[2] = layer_colours[index].sat;
+                }
             }
             break;
         }
         case id_custom_save: {
             save_gesture_actions();
+            save_layer_colours();
             break;
         }
         default:

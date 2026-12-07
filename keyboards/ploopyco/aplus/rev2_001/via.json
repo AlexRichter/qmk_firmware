@@ -19,6 +19,14 @@
               "content": ["id_qmk_rgblight_brightness", 2, 1]
             }
           ]
+        },
+        {
+          "label": "Layer Colors",
+          "content": [
+            {"label": "Right-handed Nav", "type": "color", "content": ["id_layer_colour_righty", 0, 2, 0]},
+            {"label": "Left-handed Nav", "type": "color", "content": ["id_layer_colour_lefty", 0, 2, 1]},
+            {"label": "Control", "type": "color", "content": ["id_layer_colour_control", 0, 2, 2]}
+          ]
         }
       ]
     },

@@ -20,6 +20,6 @@
 
 #define DYNAMIC_KEYMAP_LAYER_COUNT 3
 
-/* One user_config_t (4 bytes) followed by one 8-bit gesture action per
-   direction. */
-#define EECONFIG_USER_DATA_SIZE 12
+/* One user_config_t (4 bytes), one 8-bit gesture action per direction (8),
+   then one hue/sat pair per configurable layer colour (6). */
+#define EECONFIG_USER_DATA_SIZE 18
