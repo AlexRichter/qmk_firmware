@@ -117,7 +117,11 @@ enum gesture_action {
     GESTURE_ACTION_PREV_DESKTOP,
     GESTURE_ACTION_UNDO,
     GESTURE_ACTION_PLAY_PAUSE,
-    GESTURE_ACTION_REDO
+    GESTURE_ACTION_REDO,
+    GESTURE_ACTION_VOLUME_UP,
+    GESTURE_ACTION_VOLUME_DOWN,
+    GESTURE_ACTION_MUTE,
+    GESTURE_ACTION_MISSION_CONTROL
 };
 
 /* Default gesture actions, ordered to match the gesture direction indices. */
@@ -209,6 +213,18 @@ static void run_gesture_action(uint8_t action) {
                 unregister_code(KC_LCMD);
                 unregister_code(KC_LSFT);
             }
+            break;
+        case GESTURE_ACTION_VOLUME_UP: /* Volume Up. */
+            tap_code16( KC_AUDIO_VOL_UP );
+            break;
+        case GESTURE_ACTION_VOLUME_DOWN: /* Volume Down. */
+            tap_code16( KC_AUDIO_VOL_DOWN );
+            break;
+        case GESTURE_ACTION_MUTE: /* Mute. */
+            tap_code16( KC_AUDIO_MUTE );
+            break;
+        case GESTURE_ACTION_MISSION_CONTROL: /* Mission Control (macOS: Control + Up). */
+            tap_code16( LCTL( KC_UP ) );
             break;
         default:
             break;

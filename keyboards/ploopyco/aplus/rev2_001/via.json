@@ -28,14 +28,14 @@
         {
           "label": "Directions",
           "content": [
-            {"label": "East", "type": "dropdown", "options": ["None", "Next Desktop", "Paste", "Copy", "Cut", "Previous Desktop", "Undo", "Play/Pause", "Redo"], "content": ["id_gesture_e", 0, 1, 0]},
-            {"label": "South-East", "type": "dropdown", "options": ["None", "Next Desktop", "Paste", "Copy", "Cut", "Previous Desktop", "Undo", "Play/Pause", "Redo"], "content": ["id_gesture_se", 0, 1, 1]},
-            {"label": "South", "type": "dropdown", "options": ["None", "Next Desktop", "Paste", "Copy", "Cut", "Previous Desktop", "Undo", "Play/Pause", "Redo"], "content": ["id_gesture_s", 0, 1, 2]},
-            {"label": "South-West", "type": "dropdown", "options": ["None", "Next Desktop", "Paste", "Copy", "Cut", "Previous Desktop", "Undo", "Play/Pause", "Redo"], "content": ["id_gesture_sw", 0, 1, 3]},
-            {"label": "West", "type": "dropdown", "options": ["None", "Next Desktop", "Paste", "Copy", "Cut", "Previous Desktop", "Undo", "Play/Pause", "Redo"], "content": ["id_gesture_w", 0, 1, 4]},
-            {"label": "North-West", "type": "dropdown", "options": ["None", "Next Desktop", "Paste", "Copy", "Cut", "Previous Desktop", "Undo", "Play/Pause", "Redo"], "content": ["id_gesture_nw", 0, 1, 5]},
-            {"label": "North", "type": "dropdown", "options": ["None", "Next Desktop", "Paste", "Copy", "Cut", "Previous Desktop", "Undo", "Play/Pause", "Redo"], "content": ["id_gesture_n", 0, 1, 6]},
-            {"label": "North-East", "type": "dropdown", "options": ["None", "Next Desktop", "Paste", "Copy", "Cut", "Previous Desktop", "Undo", "Play/Pause", "Redo"], "content": ["id_gesture_ne", 0, 1, 7]}
+            {"label": "East", "type": "dropdown", "options": ["None", "Next Desktop", "Paste", "Copy", "Cut", "Previous Desktop", "Undo", "Play/Pause", "Redo", "Volume Up", "Volume Down", "Mute", "Mission Control"], "content": ["id_gesture_e", 0, 1, 0]},
+            {"label": "South-East", "type": "dropdown", "options": ["None", "Next Desktop", "Paste", "Copy", "Cut", "Previous Desktop", "Undo", "Play/Pause", "Redo", "Volume Up", "Volume Down", "Mute", "Mission Control"], "content": ["id_gesture_se", 0, 1, 1]},
+            {"label": "South", "type": "dropdown", "options": ["None", "Next Desktop", "Paste", "Copy", "Cut", "Previous Desktop", "Undo", "Play/Pause", "Redo", "Volume Up", "Volume Down", "Mute", "Mission Control"], "content": ["id_gesture_s", 0, 1, 2]},
+            {"label": "South-West", "type": "dropdown", "options": ["None", "Next Desktop", "Paste", "Copy", "Cut", "Previous Desktop", "Undo", "Play/Pause", "Redo", "Volume Up", "Volume Down", "Mute", "Mission Control"], "content": ["id_gesture_sw", 0, 1, 3]},
+            {"label": "West", "type": "dropdown", "options": ["None", "Next Desktop", "Paste", "Copy", "Cut", "Previous Desktop", "Undo", "Play/Pause", "Redo", "Volume Up", "Volume Down", "Mute", "Mission Control"], "content": ["id_gesture_w", 0, 1, 4]},
+            {"label": "North-West", "type": "dropdown", "options": ["None", "Next Desktop", "Paste", "Copy", "Cut", "Previous Desktop", "Undo", "Play/Pause", "Redo", "Volume Up", "Volume Down", "Mute", "Mission Control"], "content": ["id_gesture_nw", 0, 1, 5]},
+            {"label": "North", "type": "dropdown", "options": ["None", "Next Desktop", "Paste", "Copy", "Cut", "Previous Desktop", "Undo", "Play/Pause", "Redo", "Volume Up", "Volume Down", "Mute", "Mission Control"], "content": ["id_gesture_n", 0, 1, 6]},
+            {"label": "North-East", "type": "dropdown", "options": ["None", "Next Desktop", "Paste", "Copy", "Cut", "Previous Desktop", "Undo", "Play/Pause", "Redo", "Volume Up", "Volume Down", "Mute", "Mission Control"], "content": ["id_gesture_ne", 0, 1, 7]}
           ]
         }
       ]
