@@ -421,7 +421,7 @@ bool process_record_user(uint16_t keycode, keyrecord_t* record) {
             }
             return true;
         case PKC_TGL_CONTROL:
-            if (record->event.pressed) {
+            if (!record->event.pressed) {
                 layer_invert(LAYER_CONTROL);
             }
             return true;
