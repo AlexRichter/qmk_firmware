@@ -1,0 +1,168 @@
+{
+  "name": "Ploopy A+ Trackball",
+  "vendorId": "0x5043",
+  "productId": "0x81DB",
+  "keycodes": [
+    "qmk_rgblight_keycodes"
+  ],
+  "menus": [
+    {
+      "label": "Lighting",
+      "content": [
+        {
+          "label": "Underglow",
+          "content": [
+            {
+              "label": "Brightness",
+              "type": "range",
+              "options": [0, 255],
+              "content": ["id_qmk_rgblight_brightness", 2, 1]
+            }
+          ]
+        },
+        {
+          "label": "Layer Colors",
+          "content": [
+            {"label": "Right-handed Nav", "type": "color", "content": ["id_layer_colour_righty", 0, 2, 0]},
+            {"label": "Left-handed Nav", "type": "color", "content": ["id_layer_colour_lefty", 0, 2, 1]},
+            {"label": "Control", "type": "color", "content": ["id_layer_colour_control", 0, 2, 2]},
+            {"label": "Gesture", "type": "color", "content": ["id_layer_colour_gesture", 0, 2, 3]}
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Gestures",
+      "content": [
+        {
+          "label": "Directions",
+          "content": [
+            {"label": "East", "type": "dropdown", "options": ["None", "Next Desktop", "Paste", "Copy", "Cut", "Previous Desktop", "Undo", "Play/Pause", "Redo", "Volume Up", "Volume Down", "Mute", "Mission Control"], "content": ["id_gesture_e", 0, 1, 0]},
+            {"label": "South-East", "type": "dropdown", "options": ["None", "Next Desktop", "Paste", "Copy", "Cut", "Previous Desktop", "Undo", "Play/Pause", "Redo", "Volume Up", "Volume Down", "Mute", "Mission Control"], "content": ["id_gesture_se", 0, 1, 1]},
+            {"label": "South", "type": "dropdown", "options": ["None", "Next Desktop", "Paste", "Copy", "Cut", "Previous Desktop", "Undo", "Play/Pause", "Redo", "Volume Up", "Volume Down", "Mute", "Mission Control"], "content": ["id_gesture_s", 0, 1, 2]},
+            {"label": "South-West", "type": "dropdown", "options": ["None", "Next Desktop", "Paste", "Copy", "Cut", "Previous Desktop", "Undo", "Play/Pause", "Redo", "Volume Up", "Volume Down", "Mute", "Mission Control"], "content": ["id_gesture_sw", 0, 1, 3]},
+            {"label": "West", "type": "dropdown", "options": ["None", "Next Desktop", "Paste", "Copy", "Cut", "Previous Desktop", "Undo", "Play/Pause", "Redo", "Volume Up", "Volume Down", "Mute", "Mission Control"], "content": ["id_gesture_w", 0, 1, 4]},
+            {"label": "North-West", "type": "dropdown", "options": ["None", "Next Desktop", "Paste", "Copy", "Cut", "Previous Desktop", "Undo", "Play/Pause", "Redo", "Volume Up", "Volume Down", "Mute", "Mission Control"], "content": ["id_gesture_nw", 0, 1, 5]},
+            {"label": "North", "type": "dropdown", "options": ["None", "Next Desktop", "Paste", "Copy", "Cut", "Previous Desktop", "Undo", "Play/Pause", "Redo", "Volume Up", "Volume Down", "Mute", "Mission Control"], "content": ["id_gesture_n", 0, 1, 6]},
+            {"label": "North-East", "type": "dropdown", "options": ["None", "Next Desktop", "Paste", "Copy", "Cut", "Previous Desktop", "Undo", "Play/Pause", "Redo", "Volume Up", "Volume Down", "Mute", "Mission Control"], "content": ["id_gesture_ne", 0, 1, 7]}
+          ]
+        }
+      ]
+    }
+  ],
+  "matrix": {
+    "rows": 1,
+    "cols": 8
+  },
+  "customKeycodes": [
+    {
+      "name": "DPI Config (Stock)",
+      "title": "Keyboard-level DPI preset cycle",
+      "shortName": "DPI-Stk"
+    },
+    {
+      "name": "Drag Scroll (Stock)",
+      "title": "Keyboard-level drag-scroll keycode",
+      "shortName": "DrgStk"
+    },
+    {
+      "name": "Toggle Mirror",
+      "title": "Switch between the right- and left-handed base layouts",
+      "shortName": "Mirror"
+    },
+    {
+      "name": "Vertical Scroll Arrows",
+      "title": "Toggle vertical wheel scrolling between scroll events and arrow keys",
+      "shortName": "V-Arrow"
+    },
+    {
+      "name": "Horizontal Scroll Arrows",
+      "title": "Toggle horizontal wheel scrolling between scroll events and arrow keys",
+      "shortName": "H-Arrow"
+    },
+    {
+      "name": "Drag Scroll Mode",
+      "title": "Toggle drag scrolling between press-and-hold and toggle",
+      "shortName": "DS Mode"
+    },
+    {
+      "name": "Gesture",
+      "title": "Hold while moving the ball to send a gesture",
+      "shortName": "Gesture"
+    },
+    {
+      "name": "Drag Scroll",
+      "title": "Hold (or toggle) to drag-scroll with the ball",
+      "shortName": "DragScl"
+    },
+    {
+      "name": "LED Brightness",
+      "title": "Cycle the RGB LED brightness",
+      "shortName": "LED"
+    },
+    {
+      "name": "DPI Config",
+      "title": "Cycle through the DPI presets and blink the new setting",
+      "shortName": "DPI"
+    },
+    {
+      "name": "Toggle Control",
+      "title": "Toggle the Control layer on and off",
+      "shortName": "Control"
+    }
+  ],
+  "layouts": {
+    "keymap": [
+      [
+        {
+          "h": 2
+        },
+        "0,1",
+        {
+          "x": 0.25,
+          "h": 1.25
+        },
+        "0,2",
+        {
+          "x": 0.25,
+          "h": 1.25
+        },
+        "0,3",
+        {
+          "x": 0.25,
+          "h": 2
+        },
+        "0,4"
+      ],
+      [
+        {
+          "y": 1.25,
+          "w": 1.75,
+          "h": 2
+        },
+        "0,0",
+        {
+          "x": 1.25,
+          "w": 1.75,
+          "h": 2
+        },
+        "0,5"
+      ],
+      [
+        {
+          "x": 0.5,
+          "y": 1.25,
+          "w": 1.75,
+          "h": 1.5
+        },
+        "0,6",
+        {
+          "x": 0.25,
+          "w": 1.75,
+          "h": 1.5
+        },
+        "0,7"
+      ]
+    ]
+  }
+}

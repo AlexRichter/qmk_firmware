@@ -31,12 +31,13 @@ uint16_t leftwheel_current_position = 0;
 uint16_t rightwheel_current_position = 0;
 uint32_t last_scroll_time = 0;
 
-/* Layer lighting, used to blink when making gestures. */
-const rgblight_segment_t PROGMEM righty_nav_layer_colour[] =        RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_NAVBLUE} );
-const rgblight_segment_t PROGMEM lefty_nav_layer_colour[] =         RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_NAVGREEN} );
-const rgblight_segment_t PROGMEM control_layer_colour[] =           RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_RED} );
-const rgblight_segment_t PROGMEM gesture_layer_colour[] =           RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_GESTUREYELLOW} );
-const rgblight_segment_t PROGMEM option_changed_layer_colour[] =    RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_OPTIONCHANGED} );
+/* Layer lighting. The user-selectable layer colours live in RAM so they can be
+   changed from VIA; the blinky-only colour stays in flash. */
+rgblight_segment_t righty_nav_layer_colour[] = RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_NAVBLUE} );
+rgblight_segment_t lefty_nav_layer_colour[]  = RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_NAVGREEN} );
+rgblight_segment_t control_layer_colour[]    = RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_RED} );
+rgblight_segment_t gesture_layer_colour[]    = RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_GESTUREYELLOW} );
+const rgblight_segment_t PROGMEM option_changed_layer_colour[] = RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_OPTIONCHANGED} );
 
 /* Lighting layer definitions. Later layers take precedence, so these
    are defined in the order that they will be displayed in. */
@@ -72,16 +73,110 @@ typedef union {
 
 user_config_t user_config;
 
+/* One action per gesture direction, stored after user_config in the user
+   EEPROM datablock and configured from VIA. */
+static uint8_t gesture_actions[NUM_GESTURE_DIRECTIONS];
+
+/* One hue/saturation pair per user-selectable layer colour, stored after the
+   gesture actions. Brightness is shared with the base lighting through
+   RGBLIGHT_LAYERS_RETAIN_VAL, so it is not stored per layer. */
+typedef struct {
+    uint8_t hue;
+    uint8_t sat;
+} layer_colour_t;
+
+#define LAYER_COLOUR_COUNT 4
+static layer_colour_t layer_colours[LAYER_COLOUR_COUNT];
+
+/* Defaults match the historical constants: blue nav, green nav, red control,
+   yellow gesture. */
+static const layer_colour_t default_layer_colours[LAYER_COLOUR_COUNT] = {
+    {180, 220}, /* HSV_NAVBLUE */
+    {66, 240},  /* HSV_NAVGREEN */
+    {0, 255},   /* HSV_RED */
+    {10, 250},  /* HSV_GESTUREYELLOW */
+};
+
+#define GESTURE_ACTION_OFFSET sizeof(user_config_t)
+#define LAYER_COLOUR_OFFSET (GESTURE_ACTION_OFFSET + sizeof(gesture_actions))
+
+_Static_assert(sizeof(user_config_t) == 4, "user_config_t must remain 4 bytes");
+_Static_assert(sizeof(user_config_t) + sizeof(gesture_actions) + sizeof(layer_colours) == EECONFIG_USER_DATA_SIZE, "user datablock size does not match config.h");
+
+static void load_user_datablock(void) {
+    eeconfig_read_user_datablock(&user_config, 0, sizeof(user_config));
+    eeconfig_read_user_datablock(gesture_actions, GESTURE_ACTION_OFFSET, sizeof(gesture_actions));
+    eeconfig_read_user_datablock(layer_colours, LAYER_COLOUR_OFFSET, sizeof(layer_colours));
+}
+
+static void save_user_config(void) {
+    eeconfig_update_user_datablock(&user_config, 0, sizeof(user_config));
+}
+
+static void save_gesture_actions(void) {
+    eeconfig_update_user_datablock(gesture_actions, GESTURE_ACTION_OFFSET, sizeof(gesture_actions));
+}
+
+static void save_layer_colours(void) {
+    eeconfig_update_user_datablock(layer_colours, LAYER_COLOUR_OFFSET, sizeof(layer_colours));
+}
+
+/* Copy the stored layer colours into the LED segments and request a repaint. */
+static void apply_layer_colours(void) {
+    righty_nav_layer_colour[0].hue = layer_colours[0].hue;
+    righty_nav_layer_colour[0].sat = layer_colours[0].sat;
+    lefty_nav_layer_colour[0].hue  = layer_colours[1].hue;
+    lefty_nav_layer_colour[0].sat  = layer_colours[1].sat;
+    control_layer_colour[0].hue    = layer_colours[2].hue;
+    control_layer_colour[0].sat    = layer_colours[2].sat;
+    gesture_layer_colour[0].hue    = layer_colours[3].hue;
+    gesture_layer_colour[0].sat    = layer_colours[3].sat;
+
+    /* Nudge rgblight to rewrite the layer buffer on its next task. */
+    rgblight_set_layer_state(RIGHTY_NAV_LAYER_COLOUR, rgblight_get_layer_state(RIGHTY_NAV_LAYER_COLOUR));
+}
+
 /* Add custom keycodes for control layer. */
 enum my_keycodes {
-  PKC_TGL_MIRROR = SAFE_RANGE,
+  PKC_TGL_MIRROR = QK_KB_2,
   PKC_TGL_VERT_SCRL,
   PKC_TGL_HORIZ_SCRL,
   PKC_TGL_DRAG_SCRL,
   PKC_GESTURE,
   PKC_DRAG_SCROLL,
   PKC_ADJUST_LED_BRIGHTNESS,
-  PKC_BLINKY_DPI_CONFIG
+  PKC_BLINKY_DPI_CONFIG,
+  PKC_TGL_CONTROL
+};
+
+/* Gesture action ids, as stored per direction and shown in the VIA menu. */
+enum gesture_action {
+    GESTURE_ACTION_NONE = 0,
+    GESTURE_ACTION_NEXT_DESKTOP,
+    GESTURE_ACTION_PASTE,
+    GESTURE_ACTION_COPY,
+    GESTURE_ACTION_CUT,
+    GESTURE_ACTION_PREV_DESKTOP,
+    GESTURE_ACTION_UNDO,
+    GESTURE_ACTION_PLAY_PAUSE,
+    GESTURE_ACTION_REDO,
+    GESTURE_ACTION_VOLUME_UP,
+    GESTURE_ACTION_VOLUME_DOWN,
+    GESTURE_ACTION_MUTE,
+    GESTURE_ACTION_MISSION_CONTROL,
+    GESTURE_ACTION_COUNT /* sentinel, not a valid action */
+};
+
+/* Default gesture actions, ordered to match the gesture direction indices. */
+static const uint8_t default_gesture_actions[NUM_GESTURE_DIRECTIONS] = {
+    GESTURE_ACTION_NEXT_DESKTOP,
+    GESTURE_ACTION_PASTE,
+    GESTURE_ACTION_COPY,
+    GESTURE_ACTION_CUT,
+    GESTURE_ACTION_PREV_DESKTOP,
+    GESTURE_ACTION_UNDO,
+    GESTURE_ACTION_PLAY_PAUSE,
+    GESTURE_ACTION_REDO
 };
 
 /* Layer names. */
@@ -91,13 +186,21 @@ enum {
     LAYER_CONTROL
 };
 
-/* Override default function in submodule code so that we can blink whenever
-   a successful gesture is registered. */
-void pointing_device_gestures_trigger(uint8_t direction) {
-    
-    /* Directions are numbered off 0-7, starting with east. */
-    switch( direction ) {
-        case 0: /* East, Next Virtual Desktop. */
+/* Send the platform-appropriate clipboard-style chord: Cmd on macOS,
+   Ctrl elsewhere. Used for Cut/Copy/Paste/Undo. */
+static void tap_ctrl_or_gui(uint16_t keycode) {
+    if ( detected_host_os() == OS_MACOS ) {
+        tap_code16( G(keycode) );
+    }
+    else {
+        tap_code16( C(keycode) );
+    }
+}
+
+/* Execute a gesture action. The built-in actions adapt to the host OS. */
+static void run_gesture_action(uint8_t action) {
+    switch (action) {
+        case GESTURE_ACTION_NEXT_DESKTOP: /* East, Next Virtual Desktop. */
             /* On Windows, send CTRL + LGUI + RIGHT. */
             if ( detected_host_os() == OS_WINDOWS ) {
                 tap_code16( LCG( KC_RIGHT ) );
@@ -111,16 +214,16 @@ void pointing_device_gestures_trigger(uint8_t direction) {
                 tap_code16( LCTL( KC_RIGHT ) );
             }
             break;
-        case 1: /* South-East, Paste. */
-            tap_code16( C(KC_V) );
+        case GESTURE_ACTION_PASTE: /* South-East, Paste. */
+            tap_ctrl_or_gui( KC_V );
             break;
-        case 2: /* South, Copy. */
-            tap_code16( C(KC_C) );
+        case GESTURE_ACTION_COPY: /* South, Copy. */
+            tap_ctrl_or_gui( KC_C );
             break;
-        case 3: /* South-West, Cut. */
-            tap_code16( C(KC_X) );
+        case GESTURE_ACTION_CUT: /* South-West, Cut. */
+            tap_ctrl_or_gui( KC_X );
             break;
-        case 4: /* West, Previous Virtual Desktop. */
+        case GESTURE_ACTION_PREV_DESKTOP: /* West, Previous Virtual Desktop. */
             /* On Windows, send CTRL + LGUI + LEFT. */
             if ( detected_host_os() == OS_WINDOWS ) {
                 tap_code16( LCG( KC_LEFT ) );
@@ -134,13 +237,13 @@ void pointing_device_gestures_trigger(uint8_t direction) {
                 tap_code16( LCTL( KC_LEFT ) );
             }
             break;
-        case 5: /* North-West, Undo. */
-            tap_code16( C(KC_Z) );
+        case GESTURE_ACTION_UNDO: /* North-West, Undo. */
+            tap_ctrl_or_gui( KC_Z );
             break;
-        case 6: /* North, Play/Pause Audio. */
+        case GESTURE_ACTION_PLAY_PAUSE: /* North, Play/Pause Audio. */
             tap_code16( KC_MEDIA_PLAY_PAUSE );
             break;
-        case 7: /* North-East, Redo. */
+        case GESTURE_ACTION_REDO: /* North-East, Redo. */
             /* On Windows/Linux, send CTRL + Y. */
             if ( detected_host_os() == OS_WINDOWS || detected_host_os() == OS_LINUX ) {
                 tap_code16( C(KC_Y) );
@@ -154,8 +257,31 @@ void pointing_device_gestures_trigger(uint8_t direction) {
                 unregister_code(KC_LSFT);
             }
             break;
+        case GESTURE_ACTION_VOLUME_UP: /* Volume Up. */
+            tap_code16( KC_AUDIO_VOL_UP );
+            break;
+        case GESTURE_ACTION_VOLUME_DOWN: /* Volume Down. */
+            tap_code16( KC_AUDIO_VOL_DOWN );
+            break;
+        case GESTURE_ACTION_MUTE: /* Mute. */
+            tap_code16( KC_AUDIO_MUTE );
+            break;
+        case GESTURE_ACTION_MISSION_CONTROL: /* Mission Control (macOS: Control + Up). */
+            tap_code16( LCTL( KC_UP ) );
+            break;
         default:
             break;
+    }
+}
+
+/* Use the action configured in VIA for this gesture direction, and blink when
+   a gesture is processed. */
+void pointing_device_gestures_trigger(uint8_t direction) {
+    if (direction < NUM_GESTURE_DIRECTIONS) {
+        uint8_t action = gesture_actions[direction];
+        if (action != GESTURE_ACTION_NONE) {
+            run_gesture_action(action);
+        }
     }
 
     /* Flash light to indicate successful gesture processing. */
@@ -174,20 +300,15 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
     // Base layer with all of the mouse-related stuff for everyday use.
     [LAYER_NAV_RIGHT_HANDED] = LAYOUT(  MS_BTN4, MS_BTN5, PKC_DRAG_SCROLL, MS_BTN2, 
                                         MS_BTN1, MS_BTN3, 
-                                        PKC_GESTURE, TG(LAYER_CONTROL) ),
+                                        PKC_GESTURE, PKC_TGL_CONTROL ),
     // Mirror-image of right-handed layout for lefties.
     [LAYER_NAV_LEFT_HANDED] = LAYOUT(   MS_BTN2, PKC_DRAG_SCROLL, MS_BTN4, MS_BTN5, 
                                         MS_BTN3, MS_BTN1, 
-                                        TG(LAYER_CONTROL), PKC_GESTURE ),
+                                        PKC_TGL_CONTROL, PKC_GESTURE ),
     // Layer for all of the customization options.
     [LAYER_CONTROL] = LAYOUT(           PKC_BLINKY_DPI_CONFIG, PKC_ADJUST_LED_BRIGHTNESS, PKC_TGL_VERT_SCRL, PKC_TGL_HORIZ_SCRL,
                                         PKC_TGL_MIRROR, PKC_TGL_DRAG_SCRL, 
-                                        TG(LAYER_CONTROL), TG(LAYER_CONTROL) ),
-    [3] = LAYOUT( _______, _______, _______, _______, _______, _______, _______, _______ ),
-    [4] = LAYOUT( _______, _______, _______, _______, _______, _______, _______, _______ ),
-    [5] = LAYOUT( _______, _______, _______, _______, _______, _______, _______, _______ ),
-    [6] = LAYOUT( _______, _______, _______, _______, _______, _______, _______, _______ ),
-    [7] = LAYOUT( _______, _______, _______, _______, _______, _______, _______, _______ )
+                                        PKC_TGL_CONTROL, PKC_TGL_CONTROL )
 };
 
 /* Called whenever layers are modified. */
@@ -237,7 +358,17 @@ void eeconfig_init_user(void) {
     user_config.drag_scroll_mode = false;           // Hold to activate.
     user_config.led_brightness = 4;                 // Brightest mode by default.
 
-    eeconfig_update_user(user_config.raw);
+    for (uint8_t i = 0; i < NUM_GESTURE_DIRECTIONS; i++) {
+        gesture_actions[i] = default_gesture_actions[i];
+    }
+
+    for (uint8_t i = 0; i < LAYER_COLOUR_COUNT; i++) {
+        layer_colours[i] = default_layer_colours[i];
+    }
+
+    save_user_config();
+    save_gesture_actions();
+    save_layer_colours();
 }
 
 void keyboard_pre_init_user(void) {
@@ -286,7 +417,13 @@ void keyboard_post_init_user(void) {
     /* =================== Persistent Configuration Setup ================== */
 
     /* Load up configuration details from the EEPROM. */
-    user_config.raw = eeconfig_read_user();
+    if (!eeconfig_is_user_datablock_valid()) {
+        eeconfig_init_user();
+    }
+    load_user_datablock();
+
+    /* Push the stored layer colours into the LED segments. */
+    apply_layer_colours();
 
     /* Set the startup layer based on handed-ness. */
     if( user_config.left_handed ) {
@@ -313,7 +450,7 @@ bool process_record_user(uint16_t keycode, keyrecord_t* record) {
             if (record->event.pressed) {
                 /* Toggle handed-ness, record new state to EEPROM. */
                 user_config.left_handed ^= 1;
-                eeconfig_update_user(user_config.raw);
+                save_user_config();
 
                 /* Activate the correct navigation layer and blink the LEDs. */
                 if( user_config.left_handed ) {
@@ -331,7 +468,7 @@ bool process_record_user(uint16_t keycode, keyrecord_t* record) {
         case PKC_TGL_VERT_SCRL:
             if (record->event.pressed) {
                 user_config.vertical_scroll_arrows ^= 1;
-                eeconfig_update_user(user_config.raw);
+                save_user_config();
 
                 if( user_config.vertical_scroll_arrows ) {
                     rgblight_blink_layer(OPTION_CHANGED_LAYER_COLOUR, OPTION_CHANGE_BLINK_TIMEOUT*2);
@@ -346,7 +483,7 @@ bool process_record_user(uint16_t keycode, keyrecord_t* record) {
         case PKC_TGL_HORIZ_SCRL:
             if (record->event.pressed) {
                 user_config.horizontal_scroll_arrows ^= 1;
-                eeconfig_update_user(user_config.raw);
+                save_user_config();
 
                 if( user_config.horizontal_scroll_arrows ) {
                     rgblight_blink_layer(OPTION_CHANGED_LAYER_COLOUR, OPTION_CHANGE_BLINK_TIMEOUT*2);
@@ -361,7 +498,7 @@ bool process_record_user(uint16_t keycode, keyrecord_t* record) {
         case PKC_TGL_DRAG_SCRL:
             if (record->event.pressed) {
                 user_config.drag_scroll_mode ^= 1;
-                eeconfig_update_user(user_config.raw);
+                save_user_config();
 
                 if( user_config.drag_scroll_mode ) {
                     rgblight_blink_layer(OPTION_CHANGED_LAYER_COLOUR, OPTION_CHANGE_BLINK_TIMEOUT*2);
@@ -405,12 +542,12 @@ bool process_record_user(uint16_t keycode, keyrecord_t* record) {
                     rgblight_decrease_val_noeeprom();
                     rgblight_decrease_val_noeeprom();
                     user_config.led_brightness = 1;
-                    eeconfig_update_user(user_config.raw);
+                    save_user_config();
                 }
                 else {
                     rgblight_increase_val_noeeprom();
                     user_config.led_brightness += 1;
-                    eeconfig_update_user(user_config.raw);
+                    save_user_config();
                 }
 
                 dprintf("Adjusted LED brightness. Current brightness = %d/255\n", rgblight_get_val());
@@ -423,11 +560,82 @@ bool process_record_user(uint16_t keycode, keyrecord_t* record) {
                 dprintf("DPI changed. Current DPI = %d\n", dpi_array[keyboard_config.dpi_config]);
                 rgblight_blink_layer_repeat(OPTION_CHANGED_LAYER_COLOUR, OPTION_CHANGE_BLINK_TIMEOUT, keyboard_config.dpi_config + 1);
             }
-            return true;         
+            return true;
+        case PKC_TGL_CONTROL:
+            if (!record->event.pressed) {
+                layer_invert(LAYER_CONTROL);
+            }
+            return true;
         default:
             return true;
     }
 }
+
+#ifdef VIA_ENABLE
+/* VIA custom value ids, addressed by array index. These must stay in sync with
+   the `content` arrays in keyboards/ploopyco/aplus/rev2_001/via.json. */
+enum via_gesture_value {
+    id_gesture_action = 1,
+    id_layer_colour   = 2,
+};
+
+void via_custom_value_command_kb(uint8_t *data, uint8_t length) {
+    uint8_t *command_id        = &(data[0]);
+    uint8_t *channel_id        = &(data[1]);
+    uint8_t *value_id_and_data = &(data[2]);
+
+    (void)length;
+
+    if (*channel_id != id_custom_channel) {
+        *command_id = id_unhandled;
+        return;
+    }
+
+    switch (*command_id) {
+        case id_custom_set_value: {
+            uint8_t *value_id   = &(value_id_and_data[0]);
+            uint8_t *value_data = &(value_id_and_data[1]);
+            if (*value_id == id_gesture_action) {
+                uint8_t index = value_data[0];
+                if (index < NUM_GESTURE_DIRECTIONS && value_data[1] < GESTURE_ACTION_COUNT) {
+                    gesture_actions[index] = value_data[1];
+                }
+            } else if (*value_id == id_layer_colour) {
+                uint8_t index = value_data[0];
+                if (index < LAYER_COLOUR_COUNT) {
+                    layer_colours[index].hue = value_data[1];
+                    layer_colours[index].sat = value_data[2];
+                    apply_layer_colours();
+                }
+            }
+            break;
+        }
+        case id_custom_get_value: {
+            uint8_t *value_id   = &(value_id_and_data[0]);
+            uint8_t *value_data = &(value_id_and_data[1]);
+            if (*value_id == id_gesture_action) {
+                uint8_t index = value_data[0];
+                value_data[1] = index < NUM_GESTURE_DIRECTIONS ? gesture_actions[index] : GESTURE_ACTION_NONE;
+            } else if (*value_id == id_layer_colour) {
+                uint8_t index = value_data[0];
+                if (index < LAYER_COLOUR_COUNT) {
+                    value_data[1] = layer_colours[index].hue;
+                    value_data[2] = layer_colours[index].sat;
+                }
+            }
+            break;
+        }
+        case id_custom_save: {
+            save_gesture_actions();
+            save_layer_colours();
+            break;
+        }
+        default:
+            *command_id = id_unhandled;
+            break;
+    }
+}
+#endif
 
 /* State variables for the scroll wheels. */
 int16_t leftwheel_lowres_scroll_tick = 0;
