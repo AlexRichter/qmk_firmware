@@ -25,7 +25,8 @@
           "content": [
             {"label": "Right-handed Nav", "type": "color", "content": ["id_layer_colour_righty", 0, 2, 0]},
             {"label": "Left-handed Nav", "type": "color", "content": ["id_layer_colour_lefty", 0, 2, 1]},
-            {"label": "Control", "type": "color", "content": ["id_layer_colour_control", 0, 2, 2]}
+            {"label": "Control", "type": "color", "content": ["id_layer_colour_control", 0, 2, 2]},
+            {"label": "Gesture", "type": "color", "content": ["id_layer_colour_gesture", 0, 2, 3]}
           ]
         }
       ]

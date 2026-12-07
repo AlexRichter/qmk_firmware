@@ -31,12 +31,12 @@ uint16_t leftwheel_current_position = 0;
 uint16_t rightwheel_current_position = 0;
 uint32_t last_scroll_time = 0;
 
-/* Layer lighting. The three user-selectable layer colours live in RAM so they
-   can be changed from VIA; the blinky-only colours stay in flash. */
+/* Layer lighting. The user-selectable layer colours live in RAM so they can be
+   changed from VIA; the blinky-only colour stays in flash. */
 rgblight_segment_t righty_nav_layer_colour[]               = RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_NAVBLUE} );
 rgblight_segment_t lefty_nav_layer_colour[]                = RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_NAVGREEN} );
 rgblight_segment_t control_layer_colour[]                  = RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_RED} );
-const rgblight_segment_t PROGMEM gesture_layer_colour[]         =    RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_GESTUREYELLOW} );
+rgblight_segment_t gesture_layer_colour[]                  = RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_GESTUREYELLOW} );
 const rgblight_segment_t PROGMEM option_changed_layer_colour[]  =    RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_OPTIONCHANGED} );
 
 /* Lighting layer definitions. Later layers take precedence, so these
@@ -85,14 +85,16 @@ typedef struct {
     uint8_t sat;
 } layer_colour_t;
 
-#define LAYER_COLOUR_COUNT 3
+#define LAYER_COLOUR_COUNT 4
 layer_colour_t layer_colours[LAYER_COLOUR_COUNT];
 
-/* Defaults match the historical constants: blue nav, green nav, red control. */
+/* Defaults match the historical constants: blue nav, green nav, red control,
+   yellow gesture. */
 static const layer_colour_t default_layer_colours[LAYER_COLOUR_COUNT] = {
     {180, 220}, /* HSV_NAVBLUE */
     {66, 240},  /* HSV_NAVGREEN */
     {0, 255},   /* HSV_RED */
+    {10, 250},  /* HSV_GESTUREYELLOW */
 };
 
 #define GESTURE_ACTION_OFFSET sizeof(user_config_t)
@@ -127,6 +129,8 @@ static void apply_layer_colours(void) {
     lefty_nav_layer_colour[0].sat  = layer_colours[1].sat;
     control_layer_colour[0].hue    = layer_colours[2].hue;
     control_layer_colour[0].sat    = layer_colours[2].sat;
+    gesture_layer_colour[0].hue    = layer_colours[3].hue;
+    gesture_layer_colour[0].sat    = layer_colours[3].sat;
 
     /* Nudge rgblight to rewrite the layer buffer on its next task. */
     rgblight_set_layer_state(RIGHTY_NAV_LAYER_COLOUR, rgblight_get_layer_state(RIGHTY_NAV_LAYER_COLOUR));
