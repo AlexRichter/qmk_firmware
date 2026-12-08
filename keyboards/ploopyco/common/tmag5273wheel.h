@@ -67,6 +67,17 @@
    when the wheel is used to adjust the volume. */
 #define TMAG5273_VOLUME_SCROLL_TICK_SIZE 200
 
+/* Tick sizes for the brightness and zoom wheel modes. Same units as
+   TMAG5273_VOLUME_SCROLL_TICK_SIZE. */
+#define TMAG5273_BRIGHTNESS_SCROLL_TICK_SIZE 200
+#define TMAG5273_ZOOM_SCROLL_TICK_SIZE 320
+
+/* How long (in ms) the zoom modifier (Ctrl/Cmd) is held after the last zoom
+   tick before it is released. Kept short so a keystroke soon after zooming is
+   not sent with the modifier still held, but long enough to bridge the gap
+   between ticks during slow zooming. */
+#define TMAG5273_ZOOM_TIMEOUT 150
+
 /* The time (in ms) to wait before shifting the deadzone a little to
    prevent spurious scroll events. */
 #define TMAG5273_DEADZONE_PROTECTOR_TIMEOUT 512

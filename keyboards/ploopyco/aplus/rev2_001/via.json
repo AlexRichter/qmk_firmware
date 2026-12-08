@@ -48,6 +48,53 @@
           ]
         }
       ]
+    },
+    {
+      "label": "Scroll Wheels",
+      "content": [
+        {
+          "label": "Layer 0 (Right-handed)",
+          "content": [
+            {"label": "Left wheel", "type": "dropdown", "options": ["None", "Vertical Scroll", "Horizontal Scroll", "Volume", "Zoom", "Display Brightness"], "content": ["id_wheel_mode_L0L", 0, 3, 0]},
+            {"label": "Right wheel", "type": "dropdown", "options": ["None", "Vertical Scroll", "Horizontal Scroll", "Volume", "Zoom", "Display Brightness"], "content": ["id_wheel_mode_L0R", 0, 3, 1]}
+          ]
+        },
+        {
+          "label": "Layer 1 (Left-handed)",
+          "content": [
+            {"label": "Left wheel", "type": "dropdown", "options": ["None", "Vertical Scroll", "Horizontal Scroll", "Volume", "Zoom", "Display Brightness"], "content": ["id_wheel_mode_L1L", 0, 3, 2]},
+            {"label": "Right wheel", "type": "dropdown", "options": ["None", "Vertical Scroll", "Horizontal Scroll", "Volume", "Zoom", "Display Brightness"], "content": ["id_wheel_mode_L1R", 0, 3, 3]}
+          ]
+        },
+        {
+          "label": "Layer 2 (Control)",
+          "content": [
+            {"label": "Left wheel", "type": "dropdown", "options": ["None", "Vertical Scroll", "Horizontal Scroll", "Volume", "Zoom", "Display Brightness"], "content": ["id_wheel_mode_L2L", 0, 3, 4]},
+            {"label": "Right wheel", "type": "dropdown", "options": ["None", "Vertical Scroll", "Horizontal Scroll", "Volume", "Zoom", "Display Brightness"], "content": ["id_wheel_mode_L2R", 0, 3, 5]}
+          ]
+        },
+        {
+          "label": "Wheel Speed",
+          "content": [
+            {"label": "Vertical hi-res divisor", "type": "dropdown", "options": ["1","2","3","4","5","6","8","10","12","16","24","32","64"], "content": ["id_wheel_speed_hires_v", 0, 4, 0]},
+            {"label": "Horizontal hi-res divisor", "type": "dropdown", "options": ["1","2","3","4","5","6","8","10","12","16","24","32","64"], "content": ["id_wheel_speed_hires_h", 0, 4, 1]},
+            {"label": "Vertical low-res tick", "type": "dropdown", "options": ["80","120","160","200","240","320","400","480","640","800","960","1280","1600","1920"], "content": ["id_wheel_speed_lowres_v", 0, 4, 2]},
+            {"label": "Horizontal low-res tick", "type": "dropdown", "options": ["80","120","160","200","240","320","400","480","640","800","960","1280","1600","1920"], "content": ["id_wheel_speed_lowres_h", 0, 4, 3]},
+            {"label": "Vertical low-res tick (macOS)", "type": "dropdown", "options": ["80","120","160","200","240","320","400","480","640","800","960","1280","1600","1920"], "content": ["id_wheel_speed_lowres_v_macos", 0, 4, 4]},
+            {"label": "Horizontal low-res tick (macOS)", "type": "dropdown", "options": ["80","120","160","200","240","320","400","480","640","800","960","1280","1600","1920"], "content": ["id_wheel_speed_lowres_h_macos", 0, 4, 5]},
+            {"label": "Volume tick", "type": "dropdown", "options": ["80","120","160","200","240","320","400","480","640","800","960","1280","1600","1920"], "content": ["id_wheel_speed_volume", 0, 4, 6]},
+            {"label": "Speed preset", "type": "dropdown", "options": ["1/4x", "1/2x", "1x", "2x"], "content": ["id_wheel_speed_preset", 0, 4, 10]}
+          ]
+        },
+        {
+          "label": "Drag-scroll Speed",
+          "content": [
+            {"label": "Horizontal divisor", "type": "dropdown", "options": ["0.05","0.1","0.15","0.2","0.3","0.5","0.75","1","1.5","2","3","4","6","8","12","16","24","32"], "content": ["id_wheel_speed_drag_h", 0, 4, 7]},
+            {"label": "Vertical divisor", "type": "dropdown", "options": ["0.05","0.1","0.15","0.2","0.3","0.5","0.75","1","1.5","2","3","4","6","8","12","16","24","32"], "content": ["id_wheel_speed_drag_v", 0, 4, 8]},
+            {"label": "macOS divisor", "type": "dropdown", "options": ["0.05","0.1","0.15","0.2","0.3","0.5","0.75","1","1.5","2","3","4","6","8","12","16","24","32"], "content": ["id_wheel_speed_drag_macos", 0, 4, 9]}
+          ]
+        }
+      ]
     }
   ],
   "matrix": {
@@ -109,6 +156,11 @@
       "name": "Toggle Control",
       "title": "Toggle the Control layer on and off",
       "shortName": "Control"
+    },
+    {
+      "name": "Scroll Speed Preset",
+      "title": "Cycle the scroll-speed preset and blink the new setting",
+      "shortName": "SpdPre"
     }
   ],
   "layouts": {
