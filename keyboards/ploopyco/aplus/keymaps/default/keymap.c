@@ -97,16 +97,129 @@ static const layer_colour_t default_layer_colours[LAYER_COLOUR_COUNT] = {
     {10, 250},  /* HSV_GESTUREYELLOW */
 };
 
+/* What each scroll wheel does on each layer. The active layer picks the row, so
+   handedness is encoded by the layer itself (layer 0 is the right-handed nav
+   layer, layer 1 the mirrored left-handed one) and the mode lookup does not
+   depend on user_config.left_handed. */
+enum wheel_mode {
+    WHEEL_MODE_NONE = 0,
+    WHEEL_MODE_V_SCROLL,
+    WHEEL_MODE_H_SCROLL,
+    WHEEL_MODE_VOLUME,
+    WHEEL_MODE_ZOOM,
+    WHEEL_MODE_BRIGHTNESS,
+    WHEEL_MODE_COUNT /* sentinel, not a valid mode */
+};
+
+#define WHEEL_LAYER_COUNT 3
+#define WHEEL_COUNT 2
+
+/* Indexed [layer][wheel]; wheel 0 is the left wheel (TMAG5273 D0), wheel 1 the
+   right wheel (D1). */
+static uint8_t wheel_modes[WHEEL_LAYER_COUNT][WHEEL_COUNT];
+
+/* Defaults reproduce the historical behaviour exactly: right-handed nav has
+   left = vertical / right = horizontal, the left-handed nav layer is mirrored,
+   and the control layer makes both wheels adjust volume. */
+static const uint8_t default_wheel_modes[WHEEL_LAYER_COUNT][WHEEL_COUNT] = {
+    {WHEEL_MODE_V_SCROLL, WHEEL_MODE_H_SCROLL}, /* Layer 0: right-handed nav */
+    {WHEEL_MODE_H_SCROLL, WHEEL_MODE_V_SCROLL}, /* Layer 1: left-handed nav */
+    {WHEEL_MODE_VOLUME,   WHEEL_MODE_VOLUME  }, /* Layer 2: control */
+};
+
+/* Runtime scroll-speed configuration. The divisor/tick defaults come from
+   tmag5273wheel.h; drag-scroll divisors are stored multiplied by 100 so that
+   fractional divisors survive a round trip through VIA and EEPROM. */
+typedef struct {
+    uint8_t  hires_div_v;
+    uint8_t  hires_div_h;
+    uint16_t lowres_tick_v;
+    uint16_t lowres_tick_h;
+    uint16_t lowres_tick_v_macos;
+    uint16_t lowres_tick_h_macos;
+    uint16_t volume_tick;
+    uint16_t drag_div_h;
+    uint16_t drag_div_v;
+    uint16_t drag_div_macos;
+} scroll_speed_t;
+
+static scroll_speed_t scroll_speed;
+
+static const scroll_speed_t default_scroll_speed = {
+    .hires_div_v         = TMAG5273_VERTICAL_WHEEL_SPEED_DIV,
+    .hires_div_h         = TMAG5273_HORIZONAL_WHEEL_SPEED_DIV,
+    .lowres_tick_v       = TMAG5273_LOWRES_TICK_SIZE,
+    .lowres_tick_h       = TMAG5273_LOWRES_TICK_SIZE,
+    .lowres_tick_v_macos = TMAG5273_LOWRES_TICK_SIZE_MACOS,
+    .lowres_tick_h_macos = TMAG5273_LOWRES_TICK_SIZE_MACOS,
+    .volume_tick         = TMAG5273_VOLUME_SCROLL_TICK_SIZE,
+    .drag_div_h          = (uint16_t)(PLOOPY_DRAGSCROLL_DIVISOR_H * 100.0f + 0.5f),
+    .drag_div_v          = (uint16_t)(PLOOPY_DRAGSCROLL_DIVISOR_V * 100.0f + 0.5f),
+    .drag_div_macos      = (uint16_t)(PLOOPY_DRAGSCROLL_DIVISOR_MACOS * 100.0f + 0.5f),
+};
+
+/* Speed preset selected by PKC_BLINKY_SCROLL_SPEED. The stored value is an
+   index into this table; the multiplier is num/den, so the effective speed is
+   base * den / num (a larger divisor or tick means slower scrolling). */
+typedef struct {
+    uint8_t num;
+    uint8_t den;
+} scroll_preset_t;
+
+#define SCROLL_PRESET_COUNT 4
+static const scroll_preset_t scroll_presets[SCROLL_PRESET_COUNT] = {
+    {1, 4}, /* 1/4 speed */
+    {1, 2}, /* 1/2 speed */
+    {1, 1}, /* 1x */
+    {2, 1}, /* 2x */
+};
+
+#define SCROLL_PRESET_DEFAULT 2 /* 1x, i.e. no change from the base speeds */
+static uint8_t scroll_speed_preset;
+
 #define GESTURE_ACTION_OFFSET sizeof(user_config_t)
 #define LAYER_COLOUR_OFFSET (GESTURE_ACTION_OFFSET + sizeof(gesture_actions))
+#define WHEEL_MODE_OFFSET (LAYER_COLOUR_OFFSET + sizeof(layer_colours))
+#define SCROLL_SPEED_OFFSET (WHEEL_MODE_OFFSET + sizeof(wheel_modes))
+#define SCROLL_PRESET_OFFSET (SCROLL_SPEED_OFFSET + sizeof(scroll_speed))
 
 _Static_assert(sizeof(user_config_t) == 4, "user_config_t must remain 4 bytes");
-_Static_assert(sizeof(user_config_t) + sizeof(gesture_actions) + sizeof(layer_colours) == EECONFIG_USER_DATA_SIZE, "user datablock size does not match config.h");
+_Static_assert(sizeof(scroll_speed_t) == 18, "scroll_speed_t layout changed");
+_Static_assert(sizeof(user_config_t) + sizeof(gesture_actions) + sizeof(layer_colours) + sizeof(wheel_modes) + sizeof(scroll_speed) + sizeof(scroll_speed_preset) == EECONFIG_USER_DATA_SIZE, "user datablock size does not match config.h");
+
+/* Clamp loaded values so corrupted EEPROM cannot cause a divide by zero or an
+   out-of-range mode. */
+static void sanitize_scroll_config(void) {
+    for (uint8_t layer = 0; layer < WHEEL_LAYER_COUNT; layer++) {
+        for (uint8_t wheel = 0; wheel < WHEEL_COUNT; wheel++) {
+            if (wheel_modes[layer][wheel] >= WHEEL_MODE_COUNT) {
+                wheel_modes[layer][wheel] = WHEEL_MODE_NONE;
+            }
+        }
+    }
+    if (scroll_speed_preset >= SCROLL_PRESET_COUNT) {
+        scroll_speed_preset = SCROLL_PRESET_DEFAULT;
+    }
+    if (scroll_speed.hires_div_v < 1) scroll_speed.hires_div_v = 1;
+    if (scroll_speed.hires_div_h < 1) scroll_speed.hires_div_h = 1;
+    if (scroll_speed.lowres_tick_v < 1) scroll_speed.lowres_tick_v = 1;
+    if (scroll_speed.lowres_tick_h < 1) scroll_speed.lowres_tick_h = 1;
+    if (scroll_speed.lowres_tick_v_macos < 1) scroll_speed.lowres_tick_v_macos = 1;
+    if (scroll_speed.lowres_tick_h_macos < 1) scroll_speed.lowres_tick_h_macos = 1;
+    if (scroll_speed.volume_tick < 1) scroll_speed.volume_tick = 1;
+    if (scroll_speed.drag_div_h < 1) scroll_speed.drag_div_h = 1;
+    if (scroll_speed.drag_div_v < 1) scroll_speed.drag_div_v = 1;
+    if (scroll_speed.drag_div_macos < 1) scroll_speed.drag_div_macos = 1;
+}
 
 static void load_user_datablock(void) {
     eeconfig_read_user_datablock(&user_config, 0, sizeof(user_config));
     eeconfig_read_user_datablock(gesture_actions, GESTURE_ACTION_OFFSET, sizeof(gesture_actions));
     eeconfig_read_user_datablock(layer_colours, LAYER_COLOUR_OFFSET, sizeof(layer_colours));
+    eeconfig_read_user_datablock(wheel_modes, WHEEL_MODE_OFFSET, sizeof(wheel_modes));
+    eeconfig_read_user_datablock(&scroll_speed, SCROLL_SPEED_OFFSET, sizeof(scroll_speed));
+    eeconfig_read_user_datablock(&scroll_speed_preset, SCROLL_PRESET_OFFSET, sizeof(scroll_speed_preset));
+    sanitize_scroll_config();
 }
 
 static void save_user_config(void) {
@@ -119,6 +232,24 @@ static void save_gesture_actions(void) {
 
 static void save_layer_colours(void) {
     eeconfig_update_user_datablock(layer_colours, LAYER_COLOUR_OFFSET, sizeof(layer_colours));
+}
+
+static void save_wheel_modes(void) {
+    eeconfig_update_user_datablock(wheel_modes, WHEEL_MODE_OFFSET, sizeof(wheel_modes));
+}
+
+static void save_scroll_speed(void) {
+    eeconfig_update_user_datablock(&scroll_speed, SCROLL_SPEED_OFFSET, sizeof(scroll_speed));
+}
+
+static void save_scroll_preset(void) {
+    eeconfig_update_user_datablock(&scroll_speed_preset, SCROLL_PRESET_OFFSET, sizeof(scroll_speed_preset));
+}
+
+static void save_scroll_config(void) {
+    save_wheel_modes();
+    save_scroll_speed();
+    save_scroll_preset();
 }
 
 /* Copy the stored layer colours into the LED segments and request a repaint. */
@@ -146,7 +277,8 @@ enum my_keycodes {
   PKC_DRAG_SCROLL,
   PKC_ADJUST_LED_BRIGHTNESS,
   PKC_BLINKY_DPI_CONFIG,
-  PKC_TGL_CONTROL
+  PKC_TGL_CONTROL,
+  PKC_BLINKY_SCROLL_SPEED
 };
 
 /* Gesture action ids, as stored per direction and shown in the VIA menu. */
@@ -366,9 +498,19 @@ void eeconfig_init_user(void) {
         layer_colours[i] = default_layer_colours[i];
     }
 
+    for (uint8_t layer = 0; layer < WHEEL_LAYER_COUNT; layer++) {
+        for (uint8_t wheel = 0; wheel < WHEEL_COUNT; wheel++) {
+            wheel_modes[layer][wheel] = default_wheel_modes[layer][wheel];
+        }
+    }
+
+    scroll_speed        = default_scroll_speed;
+    scroll_speed_preset = SCROLL_PRESET_DEFAULT;
+
     save_user_config();
     save_gesture_actions();
     save_layer_colours();
+    save_scroll_config();
 }
 
 void keyboard_pre_init_user(void) {
@@ -566,9 +708,165 @@ bool process_record_user(uint16_t keycode, keyrecord_t* record) {
                 layer_invert(LAYER_CONTROL);
             }
             return true;
+        case PKC_BLINKY_SCROLL_SPEED:
+            if (record->event.pressed) {
+                scroll_speed_preset = (scroll_speed_preset + 1) % SCROLL_PRESET_COUNT;
+                save_scroll_preset();
+
+                dprintf("Scroll speed preset changed. Current preset = %d\n", scroll_speed_preset);
+                rgblight_blink_layer_repeat(OPTION_CHANGED_LAYER_COLOUR, OPTION_CHANGE_BLINK_TIMEOUT, scroll_speed_preset + 1);
+            }
+            return true;
         default:
             return true;
     }
+}
+
+/* State variables for the scroll wheels. One accumulator per wheel; a wheel has
+   exactly one active mode at a time, so a single accumulator is enough. */
+int16_t wheel_scroll_tick[WHEEL_COUNT] = {0, 0};
+
+uint32_t leftwheel_timeout = 0;
+uint32_t rightwheel_timeout = 0;
+
+/* Zoom (Ctrl/Cmd + scroll) holds a modifier while the wheel turns and releases
+   it once the wheel has been idle for a moment. */
+static bool     zoom_active        = false;
+static uint32_t zoom_last_activity = 0;
+
+static uint16_t zoom_modifier_keycode(void) {
+    return (detected_host_os() == OS_MACOS) ? KC_LCMD : KC_LCTL;
+}
+
+static void zoom_release(void) {
+    if (zoom_active) {
+        unregister_code(zoom_modifier_keycode());
+        zoom_active = false;
+    }
+}
+
+/* Effective speed = configured base scaled by the active preset. The preset is
+   a multiplier num/den and a larger divisor or tick means slower scrolling, so
+   the effective value is base * den / num, clamped to 1 to avoid a divide by
+   zero (or a zero tick) at the fastest preset. */
+static uint16_t scroll_preset_scale(uint16_t base) {
+    const scroll_preset_t *preset = &scroll_presets[scroll_speed_preset % SCROLL_PRESET_COUNT];
+    uint32_t               scaled = ((uint32_t)base * preset->den) / preset->num;
+    return (scaled < 1) ? 1 : (uint16_t)scaled;
+}
+
+static void tap_on_tick(int16_t *tick, int16_t threshold, uint16_t positive_keycode, uint16_t negative_keycode) {
+    if (*tick > threshold) {
+        tap_code16(positive_keycode);
+        *tick = 0;
+    } else if (*tick < -threshold) {
+        tap_code16(negative_keycode);
+        *tick = 0;
+    }
+}
+
+/* Emit native scroll for one wheel. axis is 0 for vertical and 1 for
+   horizontal. When the matching arrow toggle is on, arrow keys are sent
+   instead; otherwise hi-res (Windows/Linux) or ticked low-res (macOS/other)
+   scroll is emitted. suppress drops the report contribution while the wheel's
+   knob button is held. */
+static void process_wheel_scroll(report_mouse_t *mouse_report, uint8_t axis, int16_t delta, int16_t deadzone_distance, int16_t *tick, bool suppress) {
+    if (axis == 0 && user_config.vertical_scroll_arrows) {
+        tap_on_tick(tick, TMAG5273_VERT_SCROLL_TICK_SIZE, KC_DOWN, KC_UP);
+        return;
+    }
+    if (axis == 1 && user_config.horizontal_scroll_arrows) {
+        tap_on_tick(tick, TMAG5273_HORIZ_SCROLL_TICK_SIZE, KC_RIGHT, KC_LEFT);
+        return;
+    }
+
+    if (detected_host_os() == OS_WINDOWS || detected_host_os() == OS_LINUX) {
+        if (deadzone_distance > (TMAG5273_WHEEL_DEADZONE - 10) ||
+            deadzone_distance < (-TMAG5273_WHEEL_DEADZONE + 10)) {
+            int16_t divisor = scroll_preset_scale(axis == 0 ? scroll_speed.hires_div_v : scroll_speed.hires_div_h);
+            if (!suppress) {
+                if (axis == 0) {
+                    mouse_report->v = -delta / divisor;
+                } else {
+                    mouse_report->h = delta / divisor;
+                }
+            }
+        }
+    } else {
+        /* macOS and other OSes: accumulate ticks. macOS turns each tick into a
+           whole line, so use its smaller tick size there. */
+        int16_t tick_size = axis == 0 ? scroll_speed.lowres_tick_v : scroll_speed.lowres_tick_h;
+        if (detected_host_os() == OS_MACOS) {
+            tick_size = axis == 0 ? scroll_speed.lowres_tick_v_macos : scroll_speed.lowres_tick_h_macos;
+        }
+        tick_size = scroll_preset_scale(tick_size);
+
+        *tick += delta;
+        if (*tick > tick_size) {
+            if (!suppress) {
+                if (axis == 0) mouse_report->v = -1; else mouse_report->h = 1;
+            }
+            *tick = 0;
+        } else if (*tick < -tick_size) {
+            if (!suppress) {
+                if (axis == 0) mouse_report->v = 1; else mouse_report->h = -1;
+            }
+            *tick = 0;
+        }
+    }
+}
+
+/* Volume / brightness: tap a key once per accumulated tick. */
+static void process_wheel_tap(int16_t *tick, int16_t delta, uint16_t threshold, uint16_t positive_keycode, uint16_t negative_keycode) {
+    *tick += delta;
+    if (*tick > threshold) {
+        tap_code16(positive_keycode);
+        *tick = 0;
+    } else if (*tick < -threshold) {
+        tap_code16(negative_keycode);
+        *tick = 0;
+    }
+}
+
+/* Zoom: hold Ctrl (Cmd on macOS) while emitting vertical scroll ticks, then
+   release the modifier once the wheel has been idle. */
+static void process_wheel_zoom(report_mouse_t *mouse_report, int16_t delta, int16_t *tick, bool suppress) {
+    *tick += delta;
+    if (*tick > TMAG5273_ZOOM_SCROLL_TICK_SIZE) {
+        *tick = 0;
+        if (!zoom_active) {
+            register_code(zoom_modifier_keycode());
+            zoom_active = true;
+        }
+        zoom_last_activity = timer_read32();
+        if (!suppress) mouse_report->v = -1;
+    } else if (*tick < -TMAG5273_ZOOM_SCROLL_TICK_SIZE) {
+        *tick = 0;
+        if (!zoom_active) {
+            register_code(zoom_modifier_keycode());
+            zoom_active = true;
+        }
+        zoom_last_activity = timer_read32();
+        if (!suppress) mouse_report->v = 1;
+    }
+}
+
+/* Drag-scroll speed getters override the weak defaults in ploopyco.c so that
+   the runtime speed (including the active preset) applies to drag-scroll too. */
+static float effective_drag_divisor(uint16_t base_x100) {
+    return (float)scroll_preset_scale(base_x100) / 100.0f;
+}
+
+float ploopy_dragscroll_divisor_h(void) {
+    return effective_drag_divisor(scroll_speed.drag_div_h);
+}
+
+float ploopy_dragscroll_divisor_v(void) {
+    return effective_drag_divisor(scroll_speed.drag_div_v);
+}
+
+float ploopy_dragscroll_divisor_macos(void) {
+    return effective_drag_divisor(scroll_speed.drag_div_macos);
 }
 
 #ifdef VIA_ENABLE
@@ -577,7 +875,82 @@ bool process_record_user(uint16_t keycode, keyrecord_t* record) {
 enum via_gesture_value {
     id_gesture_action = 1,
     id_layer_colour   = 2,
+    id_wheel_mode     = 3,
+    id_wheel_speed    = 4,
 };
+
+/* Indices into the scroll-speed block used by the id_wheel_speed control. */
+enum scroll_speed_index {
+    SPEED_HIRES_DIV_V = 0,
+    SPEED_HIRES_DIV_H,
+    SPEED_LOWRES_TICK_V,
+    SPEED_LOWRES_TICK_H,
+    SPEED_LOWRES_TICK_V_MACOS,
+    SPEED_LOWRES_TICK_H_MACOS,
+    SPEED_VOLUME_TICK,
+    SPEED_DRAG_DIV_H,
+    SPEED_DRAG_DIV_V,
+    SPEED_DRAG_DIV_MACOS,
+    SPEED_PRESET,
+    SPEED_INDEX_COUNT
+};
+
+/* Selectable speed values. A VIA dropdown sends the option index (always a
+   single byte), so the firmware maps that index to the real value. Every
+   stored default must appear in the matching table. */
+static const uint16_t hires_div_options[] = {1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 24, 32, 64};
+static const uint16_t tick_options[]      = {80, 120, 160, 200, 240, 320, 400, 480, 640, 800, 960, 1280, 1600, 1920};
+static const uint16_t drag_options[]      = {5, 10, 15, 20, 30, 50, 75, 100, 150, 200, 300, 400, 600, 800, 1200, 1600, 2400, 3200};
+
+#define HIRES_DIV_OPTION_COUNT ARRAY_SIZE(hires_div_options)
+#define TICK_OPTION_COUNT ARRAY_SIZE(tick_options)
+#define DRAG_OPTION_COUNT ARRAY_SIZE(drag_options)
+
+static uint8_t option_index_of(const uint16_t *options, uint8_t count, uint16_t value) {
+    for (uint8_t i = 0; i < count; i++) {
+        if (options[i] == value) {
+            return i;
+        }
+    }
+    return 0;
+}
+
+/* Map a dropdown option index to the value stored for the given speed control. */
+static void scroll_speed_set_option(uint8_t index, uint8_t sel) {
+    switch (index) {
+        case SPEED_HIRES_DIV_V:         if (sel < HIRES_DIV_OPTION_COUNT) scroll_speed.hires_div_v = hires_div_options[sel]; break;
+        case SPEED_HIRES_DIV_H:         if (sel < HIRES_DIV_OPTION_COUNT) scroll_speed.hires_div_h = hires_div_options[sel]; break;
+        case SPEED_LOWRES_TICK_V:       if (sel < TICK_OPTION_COUNT) scroll_speed.lowres_tick_v = tick_options[sel]; break;
+        case SPEED_LOWRES_TICK_H:       if (sel < TICK_OPTION_COUNT) scroll_speed.lowres_tick_h = tick_options[sel]; break;
+        case SPEED_LOWRES_TICK_V_MACOS: if (sel < TICK_OPTION_COUNT) scroll_speed.lowres_tick_v_macos = tick_options[sel]; break;
+        case SPEED_LOWRES_TICK_H_MACOS: if (sel < TICK_OPTION_COUNT) scroll_speed.lowres_tick_h_macos = tick_options[sel]; break;
+        case SPEED_VOLUME_TICK:         if (sel < TICK_OPTION_COUNT) scroll_speed.volume_tick = tick_options[sel]; break;
+        case SPEED_DRAG_DIV_H:          if (sel < DRAG_OPTION_COUNT) scroll_speed.drag_div_h = drag_options[sel]; break;
+        case SPEED_DRAG_DIV_V:          if (sel < DRAG_OPTION_COUNT) scroll_speed.drag_div_v = drag_options[sel]; break;
+        case SPEED_DRAG_DIV_MACOS:      if (sel < DRAG_OPTION_COUNT) scroll_speed.drag_div_macos = drag_options[sel]; break;
+        case SPEED_PRESET:              if (sel < SCROLL_PRESET_COUNT) scroll_speed_preset = sel; break;
+        default: break;
+    }
+    sanitize_scroll_config();
+}
+
+/* Map the stored value for the given speed control back to its dropdown index. */
+static uint8_t scroll_speed_get_option(uint8_t index) {
+    switch (index) {
+        case SPEED_HIRES_DIV_V:         return option_index_of(hires_div_options, HIRES_DIV_OPTION_COUNT, scroll_speed.hires_div_v);
+        case SPEED_HIRES_DIV_H:         return option_index_of(hires_div_options, HIRES_DIV_OPTION_COUNT, scroll_speed.hires_div_h);
+        case SPEED_LOWRES_TICK_V:       return option_index_of(tick_options, TICK_OPTION_COUNT, scroll_speed.lowres_tick_v);
+        case SPEED_LOWRES_TICK_H:       return option_index_of(tick_options, TICK_OPTION_COUNT, scroll_speed.lowres_tick_h);
+        case SPEED_LOWRES_TICK_V_MACOS: return option_index_of(tick_options, TICK_OPTION_COUNT, scroll_speed.lowres_tick_v_macos);
+        case SPEED_LOWRES_TICK_H_MACOS: return option_index_of(tick_options, TICK_OPTION_COUNT, scroll_speed.lowres_tick_h_macos);
+        case SPEED_VOLUME_TICK:         return option_index_of(tick_options, TICK_OPTION_COUNT, scroll_speed.volume_tick);
+        case SPEED_DRAG_DIV_H:          return option_index_of(drag_options, DRAG_OPTION_COUNT, scroll_speed.drag_div_h);
+        case SPEED_DRAG_DIV_V:          return option_index_of(drag_options, DRAG_OPTION_COUNT, scroll_speed.drag_div_v);
+        case SPEED_DRAG_DIV_MACOS:      return option_index_of(drag_options, DRAG_OPTION_COUNT, scroll_speed.drag_div_macos);
+        case SPEED_PRESET:              return scroll_speed_preset;
+        default:                        return 0;
+    }
+}
 
 void via_custom_value_command_kb(uint8_t *data, uint8_t length) {
     uint8_t *command_id        = &(data[0]);
@@ -607,6 +980,25 @@ void via_custom_value_command_kb(uint8_t *data, uint8_t length) {
                     layer_colours[index].sat = value_data[2];
                     apply_layer_colours();
                 }
+            } else if (*value_id == id_wheel_mode) {
+                uint8_t index = value_data[0];
+                if (index < WHEEL_LAYER_COUNT * WHEEL_COUNT && value_data[1] < WHEEL_MODE_COUNT) {
+                    uint8_t layer = index / WHEEL_COUNT;
+                    uint8_t wheel = index % WHEEL_COUNT;
+                    if (wheel_modes[layer][wheel] != value_data[1]) {
+                        wheel_modes[layer][wheel] = value_data[1];
+                        /* Drop any stale partial tick so it does not fire in the new mode. */
+                        wheel_scroll_tick[wheel] = 0;
+                        if (value_data[1] != WHEEL_MODE_ZOOM) {
+                            zoom_release();
+                        }
+                    }
+                }
+            } else if (*value_id == id_wheel_speed) {
+                uint8_t index = value_data[0];
+                if (index < SPEED_INDEX_COUNT) {
+                    scroll_speed_set_option(index, value_data[1]);
+                }
             }
             break;
         }
@@ -622,12 +1014,22 @@ void via_custom_value_command_kb(uint8_t *data, uint8_t length) {
                     value_data[1] = layer_colours[index].hue;
                     value_data[2] = layer_colours[index].sat;
                 }
+            } else if (*value_id == id_wheel_mode) {
+                uint8_t index = value_data[0];
+                value_data[1] = (index < WHEEL_LAYER_COUNT * WHEEL_COUNT)
+                                    ? wheel_modes[index / WHEEL_COUNT][index % WHEEL_COUNT]
+                                    : WHEEL_MODE_NONE;
+            } else if (*value_id == id_wheel_speed) {
+                uint8_t index = value_data[0];
+                value_data[1] = (index < SPEED_INDEX_COUNT) ? scroll_speed_get_option(index) : 0;
+                value_data[2] = 0;
             }
             break;
         }
         case id_custom_save: {
             save_gesture_actions();
             save_layer_colours();
+            save_scroll_config();
             break;
         }
         default:
@@ -637,20 +1039,12 @@ void via_custom_value_command_kb(uint8_t *data, uint8_t length) {
 }
 #endif
 
-/* State variables for the scroll wheels. */
-int16_t leftwheel_lowres_scroll_tick = 0;
-int16_t rightwheel_lowres_scroll_tick = 0;
-
-int16_t leftwheel_arrow_scroll_tick = 0;
-int16_t rightwheel_arrow_scroll_tick = 0;
-
-int16_t leftwheel_volume_scroll_tick = 0;
-int16_t rightwheel_volume_scroll_tick = 0;
-
-uint32_t leftwheel_timeout = 0;
-uint32_t rightwheel_timeout = 0;
-
 report_mouse_t pointing_device_task_user(report_mouse_t mouse_report) {
+    /* Release the zoom modifier once the wheel has been idle long enough. */
+    if (zoom_active && timer_elapsed32(zoom_last_activity) > TMAG5273_ZOOM_TIMEOUT) {
+        zoom_release();
+    }
+
     // throttle reads
     if (timer_elapsed32(last_scroll_time) > 10) {
         uint16_t leftwheel_rawangle = tmag5273_get_angle(TMAG5273_D0_I2C_ADDRESS);
@@ -710,215 +1104,40 @@ report_mouse_t pointing_device_task_user(report_mouse_t mouse_report) {
             rightwheel_timeout = TMAG5273_DEADZONE_PROTECTOR_TIMEOUT * 4;
         }
 
-        /* If we're on the control layers, both wheels adjust the volume. */
-        if( layer_state_is(LAYER_CONTROL) ) {
-
-            leftwheel_volume_scroll_tick += leftwheel_delta;
-            rightwheel_volume_scroll_tick += rightwheel_delta;
-
-            if( leftwheel_volume_scroll_tick > TMAG5273_VOLUME_SCROLL_TICK_SIZE ) {
-                tap_code(KC_VOLU);
-                leftwheel_volume_scroll_tick = 0;
-            }
-            else if( leftwheel_volume_scroll_tick < -TMAG5273_VOLUME_SCROLL_TICK_SIZE ) {
-                tap_code(KC_VOLD);
-                leftwheel_volume_scroll_tick = 0;
-            }
-            if( rightwheel_volume_scroll_tick > TMAG5273_VOLUME_SCROLL_TICK_SIZE ) {
-                tap_code(KC_VOLU);
-                rightwheel_volume_scroll_tick = 0;
-            }
-            else if( rightwheel_volume_scroll_tick < -TMAG5273_VOLUME_SCROLL_TICK_SIZE ) {
-                tap_code(KC_VOLD);
-                rightwheel_volume_scroll_tick = 0;
-            }
-
-            /* Return early -- no other scrolling activity happens in the
-               control layer. */
-            return mouse_report;
+        /* Resolve the mode for each wheel from the active layer and act on the
+           accumulated wheel motion. */
+        uint8_t layer = get_highest_layer(layer_state);
+        if (layer >= WHEEL_LAYER_COUNT) {
+            layer = 0;
         }
 
-        /* If scroll arrow mode is activated for horizontal scrolling, then we do that. 
-           This behaviour is the same across OSes. */
-        if( user_config.horizontal_scroll_arrows ) {
+        for (uint8_t wheel = 0; wheel < WHEEL_COUNT; wheel++) {
+            int16_t  delta             = (wheel == 0) ? leftwheel_delta : rightwheel_delta;
+            int16_t  deadzone_distance = (wheel == 0) ? leftwheel_deadzone_distance : rightwheel_deadzone_distance;
+            int16_t *tick              = &wheel_scroll_tick[wheel];
+            /* The knob button next to this wheel suppresses its scroll output. */
+            bool     suppress          = matrix_is_on(0, (wheel == 0) ? 6 : 7);
+            uint8_t  mode              = wheel_modes[layer][wheel];
 
-            leftwheel_arrow_scroll_tick += leftwheel_delta;
-            rightwheel_arrow_scroll_tick += rightwheel_delta;
-
-            if( user_config.left_handed ) {
-                if( leftwheel_arrow_scroll_tick > TMAG5273_HORIZ_SCROLL_TICK_SIZE ) {
-                    tap_code(KC_RIGHT);
-                    leftwheel_arrow_scroll_tick = 0;
-                }
-                else if( leftwheel_arrow_scroll_tick < -TMAG5273_HORIZ_SCROLL_TICK_SIZE ) {
-                    tap_code(KC_LEFT);
-                    leftwheel_arrow_scroll_tick = 0;
-                }
-
-                /* Set the delta to zero so we don't scroll *and* arrow at the same time. */
-                leftwheel_delta = 0;
-            }
-            else {
-                if( rightwheel_arrow_scroll_tick > TMAG5273_HORIZ_SCROLL_TICK_SIZE ) {
-                    tap_code(KC_RIGHT);
-                    rightwheel_arrow_scroll_tick = 0;
-                }
-                else if( rightwheel_arrow_scroll_tick < -TMAG5273_HORIZ_SCROLL_TICK_SIZE ) {
-                    tap_code(KC_LEFT);
-                    rightwheel_arrow_scroll_tick = 0;
-                }
-                /* Set the delta to zero so we don't scroll *and* arrow at the same time. */
-                rightwheel_delta = 0;
-            }
-        }
-
-        /* If scroll arrow mode is activated for vertical scrolling, then we do that. 
-           This behaviour is the same across OSes. */
-        if( user_config.vertical_scroll_arrows ) {
-
-            leftwheel_arrow_scroll_tick += leftwheel_delta;
-            rightwheel_arrow_scroll_tick += rightwheel_delta;
-
-            if( user_config.left_handed ) {
-                if( rightwheel_arrow_scroll_tick > TMAG5273_VERT_SCROLL_TICK_SIZE ) {
-                    tap_code(KC_DOWN);
-                    rightwheel_arrow_scroll_tick = 0;
-                }
-                else if( rightwheel_arrow_scroll_tick < -TMAG5273_VERT_SCROLL_TICK_SIZE ) {
-                    tap_code(KC_UP);
-                    rightwheel_arrow_scroll_tick = 0;
-                }
-                /* Set the delta to zero so we don't scroll *and* arrow at the same time. */
-                rightwheel_delta = 0;
-            }
-            else {
-                if( leftwheel_arrow_scroll_tick > TMAG5273_VERT_SCROLL_TICK_SIZE ) {
-                    tap_code(KC_DOWN);
-                    leftwheel_arrow_scroll_tick = 0;
-                }
-                else if( leftwheel_arrow_scroll_tick < -TMAG5273_VERT_SCROLL_TICK_SIZE ) {
-                    tap_code(KC_UP);
-                    leftwheel_arrow_scroll_tick = 0;
-                }
-                /* Set the delta to zero so we don't scroll *and* arrow at the same time. */
-                leftwheel_delta = 0;
-            }
-        }
-
-        /* If we're on Windows or Linux, send hi-res scroll events. */
-        if ( (detected_host_os() == OS_WINDOWS || detected_host_os() == OS_LINUX) ) {
-            
-            if ( leftwheel_deadzone_distance > (TMAG5273_WHEEL_DEADZONE - 10) ||
-                 leftwheel_deadzone_distance < (-TMAG5273_WHEEL_DEADZONE + 10)) {
-
-                if( user_config.left_handed ) {
-                    if( !user_config.horizontal_scroll_arrows ) {
-                        mouse_report.h = leftwheel_delta / TMAG5273_HORIZONAL_WHEEL_SPEED_DIV;
-                    }
-                    
-                }
-                else {
-                    mouse_report.v = -leftwheel_delta / TMAG5273_VERTICAL_WHEEL_SPEED_DIV;
-                }
-            }
-            if ( rightwheel_deadzone_distance > (TMAG5273_WHEEL_DEADZONE - 10) ||
-                 rightwheel_deadzone_distance < (-TMAG5273_WHEEL_DEADZONE + 10)) {
-
-                if( user_config.left_handed ) {
-                    mouse_report.v = -rightwheel_delta / TMAG5273_VERTICAL_WHEEL_SPEED_DIV;
-                }
-                else {
-                    if( !user_config.horizontal_scroll_arrows ) {
-                        mouse_report.h = rightwheel_delta / TMAG5273_HORIZONAL_WHEEL_SPEED_DIV;
-                    }
-                }
-            }
-
-        } else {
-            /* In this case, we're on another OS, so we just send regular scroll events. */
-            /* Certain operating systems, like MacOS, don't play well with the
-               high-res scrolling implementation. For more details, see:
-               https://github.com/qmk/qmk_firmware/issues/17585#issuecomment-2325248167
-               128 gives the scroll wheels "ticks". */
-
-            /* macOS turns each tick into a whole line, so use a smaller tick
-               size there to double the scroll speed; other OSes keep the
-               stock tick size. */
-            int16_t lowres_tick_size = TMAG5273_LOWRES_TICK_SIZE;
-            if (detected_host_os() == OS_MACOS) {
-                lowres_tick_size = TMAG5273_LOWRES_TICK_SIZE_MACOS;
-            }
-
-            leftwheel_lowres_scroll_tick += leftwheel_delta;
-            rightwheel_lowres_scroll_tick += rightwheel_delta;
-
-            if( user_config.left_handed ) {
-                if( leftwheel_lowres_scroll_tick > lowres_tick_size ) {
-                    if( !user_config.horizontal_scroll_arrows ) {
-                        mouse_report.h = 1;
-                    }
-                    leftwheel_lowres_scroll_tick = 0;
-                }
-                else if( leftwheel_lowres_scroll_tick < -lowres_tick_size ) {
-                    if( !user_config.horizontal_scroll_arrows ) {
-                        mouse_report.h = -1;
-                    }
-                    leftwheel_lowres_scroll_tick = 0;
-                }
-
-                if( rightwheel_lowres_scroll_tick > lowres_tick_size ) {
-                    mouse_report.v = -1;
-                    rightwheel_lowres_scroll_tick = 0;
-                }
-                else if( rightwheel_lowres_scroll_tick < -lowres_tick_size ) {
-                    mouse_report.v = 1;
-                    rightwheel_lowres_scroll_tick = 0;
-                }
-            }
-            else {
-                if( leftwheel_lowres_scroll_tick > lowres_tick_size ) {
-                    mouse_report.v = -1;
-                    leftwheel_lowres_scroll_tick = 0;
-                }
-                else if( leftwheel_lowres_scroll_tick < -lowres_tick_size ) {
-                    mouse_report.v = 1;
-                    leftwheel_lowres_scroll_tick = 0;
-                }
-
-                if( rightwheel_lowres_scroll_tick > lowres_tick_size ) {
-                    if( !user_config.horizontal_scroll_arrows ) {
-                        mouse_report.h = 1;
-                    }
-                    rightwheel_lowres_scroll_tick = 0;
-                }
-                else if( rightwheel_lowres_scroll_tick < -lowres_tick_size ) {
-                    if( !user_config.horizontal_scroll_arrows ) {
-                        mouse_report.h = -1;
-                    }
-                    rightwheel_lowres_scroll_tick = 0;
-                }
-            }
-        }
-
-        /* Set scroll data to zero if the corresponding button is 
-           currently being held down. */
-
-        /* Check left knob. */
-        if( matrix_is_on(0,6) ) {
-            if( user_config.left_handed ) {
-                mouse_report.h = 0;
-            }
-            else {
-                mouse_report.v = 0;
-            }
-        }
-        /* Check right knob. */
-        if( matrix_is_on(0,7) ) {
-            if( user_config.left_handed ) {
-                mouse_report.v = 0;
-            }
-            else {
-                mouse_report.h = 0;
+            switch (mode) {
+                case WHEEL_MODE_V_SCROLL:
+                    process_wheel_scroll(&mouse_report, 0, delta, deadzone_distance, tick, suppress);
+                    break;
+                case WHEEL_MODE_H_SCROLL:
+                    process_wheel_scroll(&mouse_report, 1, delta, deadzone_distance, tick, suppress);
+                    break;
+                case WHEEL_MODE_VOLUME:
+                    process_wheel_tap(tick, delta, scroll_speed.volume_tick, KC_VOLU, KC_VOLD);
+                    break;
+                case WHEEL_MODE_BRIGHTNESS:
+                    process_wheel_tap(tick, delta, TMAG5273_BRIGHTNESS_SCROLL_TICK_SIZE, KC_BRIGHTNESS_UP, KC_BRIGHTNESS_DOWN);
+                    break;
+                case WHEEL_MODE_ZOOM:
+                    process_wheel_zoom(&mouse_report, delta, tick, suppress);
+                    break;
+                default:
+                    *tick = 0;
+                    break;
             }
         }
 

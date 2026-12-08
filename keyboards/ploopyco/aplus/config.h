@@ -42,6 +42,10 @@
 #define PLOOPY_DRAGSCROLL_MOMENTARY
 #define PLOOPY_DRAGSCROLL_DIVISOR_H 1.0
 #define PLOOPY_DRAGSCROLL_DIVISOR_V 0.3
+/* macOS treats every reported scroll unit as a whole line, unlike Windows and
+   Linux which use hi-res scrolling, so drag-scroll needs a much coarser
+   divisor there to stop it flying. */
+#define PLOOPY_DRAGSCROLL_DIVISOR_MACOS 32.0
 #define PLOOPY_DRAGSCROLL_INVERT
 
 /* PMW3360 Settings */

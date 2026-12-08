@@ -149,14 +149,26 @@ void cycle_dpi(void) {
     pointing_device_set_cpi(dpi_array[keyboard_config.dpi_config]);
 }
 
+/* Drag-scroll speed divisors. These are weak so a keymap can override them to
+   read a runtime-configured speed (see the A+ default keymap). */
+__attribute__((weak)) float ploopy_dragscroll_divisor_h(void) {
+    return PLOOPY_DRAGSCROLL_DIVISOR_H;
+}
+__attribute__((weak)) float ploopy_dragscroll_divisor_v(void) {
+    return PLOOPY_DRAGSCROLL_DIVISOR_V;
+}
+__attribute__((weak)) float ploopy_dragscroll_divisor_macos(void) {
+    return PLOOPY_DRAGSCROLL_DIVISOR_MACOS;
+}
+
 report_mouse_t pointing_device_task_kb(report_mouse_t mouse_report) {
     if (is_drag_scroll) {
-        float divisor_h = PLOOPY_DRAGSCROLL_DIVISOR_H;
-        float divisor_v = PLOOPY_DRAGSCROLL_DIVISOR_V;
+        float divisor_h = ploopy_dragscroll_divisor_h();
+        float divisor_v = ploopy_dragscroll_divisor_v();
 #ifdef OS_DETECTION_ENABLE
         if (detected_host_os() == OS_MACOS) {
-            divisor_h = PLOOPY_DRAGSCROLL_DIVISOR_MACOS;
-            divisor_v = PLOOPY_DRAGSCROLL_DIVISOR_MACOS;
+            divisor_h = ploopy_dragscroll_divisor_macos();
+            divisor_v = ploopy_dragscroll_divisor_macos();
         }
 #endif
 
