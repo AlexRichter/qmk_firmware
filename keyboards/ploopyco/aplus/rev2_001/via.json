@@ -28,6 +28,12 @@
             {"label": "Control", "type": "color", "content": ["id_layer_colour_control", 0, 2, 2]},
             {"label": "Gesture", "type": "color", "content": ["id_layer_colour_gesture", 0, 2, 3]}
           ]
+        },
+        {
+          "label": "Normal Layer Effect",
+          "content": [
+            {"label": "Effect", "type": "dropdown", "options": ["Solid", "Breathing", "Rainbow Mood", "Rainbow Swirl", "Snake", "Knight", "Twinkle"], "content": ["id_lighting_effect", 0, 5, 0]}
+          ]
         }
       ]
     },
