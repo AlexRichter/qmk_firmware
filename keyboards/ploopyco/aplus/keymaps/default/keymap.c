@@ -177,15 +177,34 @@ static const scroll_preset_t scroll_presets[SCROLL_PRESET_COUNT] = {
 #define SCROLL_PRESET_DEFAULT 2 /* 1x, i.e. no change from the base speeds */
 static uint8_t scroll_speed_preset;
 
+/* Lighting effect shown on the normal (nav) layer, selectable from VIA. "Solid"
+   keeps the historical behaviour: the flat per-handedness nav colour. Every
+   other value maps to a built-in rgblight animation, which is tinted with the
+   nav colour (see apply_layer_lighting). The control, gesture and blink layers
+   keep their solid indicator colours regardless of this setting. */
+enum lighting_effect {
+    LIGHTING_SOLID = 0,
+    LIGHTING_BREATHING,
+    LIGHTING_RAINBOW_MOOD,
+    LIGHTING_RAINBOW_SWIRL,
+    LIGHTING_SNAKE,
+    LIGHTING_KNIGHT,
+    LIGHTING_TWINKLE,
+    LIGHTING_COUNT /* sentinel, not a valid effect */
+};
+
+static uint8_t lighting_effect;
+
 #define GESTURE_ACTION_OFFSET sizeof(user_config_t)
 #define LAYER_COLOUR_OFFSET (GESTURE_ACTION_OFFSET + sizeof(gesture_actions))
 #define WHEEL_MODE_OFFSET (LAYER_COLOUR_OFFSET + sizeof(layer_colours))
 #define SCROLL_SPEED_OFFSET (WHEEL_MODE_OFFSET + sizeof(wheel_modes))
 #define SCROLL_PRESET_OFFSET (SCROLL_SPEED_OFFSET + sizeof(scroll_speed))
+#define LIGHTING_EFFECT_OFFSET (SCROLL_PRESET_OFFSET + sizeof(scroll_speed_preset))
 
 _Static_assert(sizeof(user_config_t) == 4, "user_config_t must remain 4 bytes");
 _Static_assert(sizeof(scroll_speed_t) == 18, "scroll_speed_t layout changed");
-_Static_assert(sizeof(user_config_t) + sizeof(gesture_actions) + sizeof(layer_colours) + sizeof(wheel_modes) + sizeof(scroll_speed) + sizeof(scroll_speed_preset) == EECONFIG_USER_DATA_SIZE, "user datablock size does not match config.h");
+_Static_assert(sizeof(user_config_t) + sizeof(gesture_actions) + sizeof(layer_colours) + sizeof(wheel_modes) + sizeof(scroll_speed) + sizeof(scroll_speed_preset) + sizeof(lighting_effect) == EECONFIG_USER_DATA_SIZE, "user datablock size does not match config.h");
 
 /* Clamp loaded values so corrupted EEPROM cannot cause a divide by zero or an
    out-of-range mode. */
@@ -219,7 +238,11 @@ static void load_user_datablock(void) {
     eeconfig_read_user_datablock(wheel_modes, WHEEL_MODE_OFFSET, sizeof(wheel_modes));
     eeconfig_read_user_datablock(&scroll_speed, SCROLL_SPEED_OFFSET, sizeof(scroll_speed));
     eeconfig_read_user_datablock(&scroll_speed_preset, SCROLL_PRESET_OFFSET, sizeof(scroll_speed_preset));
+    eeconfig_read_user_datablock(&lighting_effect, LIGHTING_EFFECT_OFFSET, sizeof(lighting_effect));
     sanitize_scroll_config();
+    if (lighting_effect >= LIGHTING_COUNT) {
+        lighting_effect = LIGHTING_SOLID;
+    }
 }
 
 static void save_user_config(void) {
@@ -250,6 +273,10 @@ static void save_scroll_config(void) {
     save_wheel_modes();
     save_scroll_speed();
     save_scroll_preset();
+}
+
+static void save_lighting_effect(void) {
+    eeconfig_update_user_datablock(&lighting_effect, LIGHTING_EFFECT_OFFSET, sizeof(lighting_effect));
 }
 
 /* Copy the stored layer colours into the LED segments and request a repaint. */
@@ -443,39 +470,50 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
                                         PKC_TGL_CONTROL, PKC_TGL_CONTROL )
 };
 
+/* Map a stored lighting effect to its rgblight mode. */
+static uint8_t lighting_mode_for(uint8_t effect) {
+    switch (effect) {
+        case LIGHTING_BREATHING:     return RGBLIGHT_MODE_BREATHING;
+        case LIGHTING_RAINBOW_MOOD:  return RGBLIGHT_MODE_RAINBOW_MOOD;
+        case LIGHTING_RAINBOW_SWIRL: return RGBLIGHT_MODE_RAINBOW_SWIRL;
+        case LIGHTING_SNAKE:         return RGBLIGHT_MODE_SNAKE;
+        case LIGHTING_KNIGHT:        return RGBLIGHT_MODE_KNIGHT;
+        case LIGHTING_TWINKLE:       return RGBLIGHT_MODE_TWINKLE;
+        default:                     return RGBLIGHT_MODE_STATIC_LIGHT;
+    }
+}
+
+/* Apply the lighting for the active layer. The nav layers either show their
+   solid colour (LIGHTING_SOLID) or run the selected effect tinted with that
+   colour; the control layer always shows its solid indicator. Layer segments
+   always win over an effect (rgblight_layers_write runs after the effect paints
+   in rgblight_set), so the nav segment is disabled whenever an effect is
+   active. */
+static void apply_layer_lighting(uint8_t layer) {
+    bool solid  = (lighting_effect == LIGHTING_SOLID);
+    bool righty = (layer == LAYER_NAV_RIGHT_HANDED);
+    bool lefty  = (layer == LAYER_NAV_LEFT_HANDED);
+    bool nav    = righty || lefty;
+
+    rgblight_set_layer_state(RIGHTY_NAV_LAYER_COLOUR, righty && solid);
+    rgblight_set_layer_state(LEFTY_NAV_LAYER_COLOUR, lefty && solid);
+    rgblight_set_layer_state(CONTROL_LAYER_COLOUR, layer == LAYER_CONTROL);
+
+    if (nav && !solid) {
+        const layer_colour_t *colour = lefty ? &layer_colours[1] : &layer_colours[0];
+        /* Set the tint while in static mode, then switch to the effect, so the
+           hue is not ignored by the rainbow modes. */
+        rgblight_mode_noeeprom(RGBLIGHT_MODE_STATIC_LIGHT);
+        rgblight_sethsv_noeeprom(colour->hue, colour->sat, rgblight_get_val());
+        rgblight_mode_noeeprom(lighting_mode_for(lighting_effect));
+    } else {
+        rgblight_mode_noeeprom(RGBLIGHT_MODE_STATIC_LIGHT);
+    }
+}
+
 /* Called whenever layers are modified. */
 layer_state_t layer_state_set_user(layer_state_t state) {
-    /* Set layer colours. */
-    switch (get_highest_layer(state)) {
-        case LAYER_NAV_RIGHT_HANDED:
-            rgblight_set_layer_state(RIGHTY_NAV_LAYER_COLOUR, true);
-            
-            rgblight_set_layer_state(LEFTY_NAV_LAYER_COLOUR, false);
-            rgblight_set_layer_state(CONTROL_LAYER_COLOUR, false);            
-
-            dprintf("change layer: right-handed nav\n");
-            break;
-        case LAYER_NAV_LEFT_HANDED:
-            rgblight_set_layer_state(LEFTY_NAV_LAYER_COLOUR, true);
-
-            rgblight_set_layer_state(RIGHTY_NAV_LAYER_COLOUR, false);
-            rgblight_set_layer_state(CONTROL_LAYER_COLOUR, false);  
-
-            dprintf("change layer: left-handed nav\n");
-            break;
-        case LAYER_CONTROL:
-            rgblight_set_layer_state(CONTROL_LAYER_COLOUR, true);
-            
-            rgblight_set_layer_state(RIGHTY_NAV_LAYER_COLOUR, false);
-            rgblight_set_layer_state(LEFTY_NAV_LAYER_COLOUR, false); 
-
-            dprintf("change layer: control\n");
-            break;
-        default:
-            rgblight_setrgb(RGB_CYAN);
-            dprintf("change layer: oopsie, invalid layer!\n");
-            break;
-    }
+    apply_layer_lighting(get_highest_layer(state));
     return state;
 }
 
@@ -507,10 +545,13 @@ void eeconfig_init_user(void) {
     scroll_speed        = default_scroll_speed;
     scroll_speed_preset = SCROLL_PRESET_DEFAULT;
 
+    lighting_effect = LIGHTING_SOLID;
+
     save_user_config();
     save_gesture_actions();
     save_layer_colours();
     save_scroll_config();
+    save_lighting_effect();
 }
 
 void keyboard_pre_init_user(void) {
@@ -584,6 +625,9 @@ void keyboard_post_init_user(void) {
 
     /* Set an initial colour to establish a baseline brightness for the RGB layers. */
     rgblight_sethsv(0, 0, RGBLIGHT_VAL_STEP * user_config.led_brightness);
+
+    /* Apply the stored normal-layer effect (or solid colour) for the start layer. */
+    apply_layer_lighting(get_highest_layer(layer_state));
 }  
 
 bool process_record_user(uint16_t keycode, keyrecord_t* record) {
@@ -879,6 +923,7 @@ enum via_gesture_value {
     id_layer_colour   = 2,
     id_wheel_mode     = 3,
     id_wheel_speed    = 4,
+    id_lighting_effect = 5,
 };
 
 /* Indices into the scroll-speed block used by the id_wheel_speed control. */
@@ -981,6 +1026,8 @@ void via_custom_value_command_kb(uint8_t *data, uint8_t length) {
                     layer_colours[index].hue = value_data[1];
                     layer_colours[index].sat = value_data[2];
                     apply_layer_colours();
+                    /* Re-tint an active nav-layer effect with the new colour. */
+                    apply_layer_lighting(get_highest_layer(layer_state));
                 }
             } else if (*value_id == id_wheel_mode) {
                 uint8_t index = value_data[0];
@@ -1000,6 +1047,11 @@ void via_custom_value_command_kb(uint8_t *data, uint8_t length) {
                 uint8_t index = value_data[0];
                 if (index < SPEED_INDEX_COUNT) {
                     scroll_speed_set_option(index, value_data[1]);
+                }
+            } else if (*value_id == id_lighting_effect) {
+                if (value_data[1] < LIGHTING_COUNT && lighting_effect != value_data[1]) {
+                    lighting_effect = value_data[1];
+                    apply_layer_lighting(get_highest_layer(layer_state));
                 }
             }
             break;
@@ -1025,6 +1077,8 @@ void via_custom_value_command_kb(uint8_t *data, uint8_t length) {
                 uint8_t index = value_data[0];
                 value_data[1] = (index < SPEED_INDEX_COUNT) ? scroll_speed_get_option(index) : 0;
                 value_data[2] = 0;
+            } else if (*value_id == id_lighting_effect) {
+                value_data[1] = lighting_effect;
             }
             break;
         }
@@ -1032,6 +1086,7 @@ void via_custom_value_command_kb(uint8_t *data, uint8_t length) {
             save_gesture_actions();
             save_layer_colours();
             save_scroll_config();
+            save_lighting_effect();
             break;
         }
         default:

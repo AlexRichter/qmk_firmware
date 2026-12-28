@@ -20,7 +20,17 @@
 
 #define DYNAMIC_KEYMAP_LAYER_COUNT 3
 
+/* Enable the rgblight animations that can be selected for the normal layer from
+   VIA. Each effect adds a little flash; drop the ones you do not want. */
+#define RGBLIGHT_EFFECT_BREATHING
+#define RGBLIGHT_EFFECT_RAINBOW_MOOD
+#define RGBLIGHT_EFFECT_RAINBOW_SWIRL
+#define RGBLIGHT_EFFECT_SNAKE
+#define RGBLIGHT_EFFECT_KNIGHT
+#define RGBLIGHT_EFFECT_TWINKLE
+
 /* One user_config_t (4 bytes), one 8-bit gesture action per direction (8),
    then one hue/sat pair per configurable layer colour (8), one wheel mode per
-   (layer x wheel) (6), the scroll-speed block (18) and the speed preset (1). */
-#define EECONFIG_USER_DATA_SIZE 45
+   (layer x wheel) (6), the scroll-speed block (18), the speed preset (1) and the
+   normal-layer lighting effect (1). */
+#define EECONFIG_USER_DATA_SIZE 46
