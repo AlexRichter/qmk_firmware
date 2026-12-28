@@ -772,10 +772,12 @@ static void tap_on_tick(int16_t *tick, int16_t threshold, uint16_t positive_keyc
    knob button is held. */
 static void process_wheel_scroll(report_mouse_t *mouse_report, uint8_t axis, int16_t delta, int16_t deadzone_distance, int16_t *tick, bool suppress) {
     if (axis == 0 && user_config.vertical_scroll_arrows) {
+        *tick += delta;
         tap_on_tick(tick, TMAG5273_VERT_SCROLL_TICK_SIZE, KC_DOWN, KC_UP);
         return;
     }
     if (axis == 1 && user_config.horizontal_scroll_arrows) {
+        *tick += delta;
         tap_on_tick(tick, TMAG5273_HORIZ_SCROLL_TICK_SIZE, KC_RIGHT, KC_LEFT);
         return;
     }
